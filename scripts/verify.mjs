@@ -316,7 +316,15 @@ async function inspectLiveCdp() {
           origin: location.origin,
           chuanbanVersion: window.__ag_patch_version || null,
           chuanbanI18nObserver: Boolean(window.__ag_i18n_observer),
-          chuanbanTokenAnalyticsReady: typeof window.__ag_on_token_analytics === 'function',
+          chuanbanTokenAnalyticsReady:
+            typeof window.__ag_open_token_analytics_sidecar === 'function' ||
+            typeof window.__ag_on_token_analytics === 'function',
+          snowOverlayTransparent: (() => {
+            const ov = document.querySelector('[data-testid="holiday-snow-overlay"]');
+            if (!ov) return true;
+            const bg = getComputedStyle(ov).backgroundColor;
+            return bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent';
+          })(),
           chuanbanGpuCssApplied: Array.from(document.querySelectorAll('style')).some((s) =>
             String(s.textContent || '').includes('agentStateDot')
           ),
@@ -503,6 +511,7 @@ async function main() {
       cdp.state?.chuanbanVersion &&
         cdp.state?.chuanbanI18nObserver === true &&
         cdp.state?.chuanbanTokenAnalyticsReady === true &&
+        cdp.state?.snowOverlayTransparent !== false &&
         cdp.state?.chuanbanGpuCssApplied === true &&
         cdp.state?.dshBottomPillHooked === true &&
         cdp.state?.workbenchEnhancerHooked === true &&

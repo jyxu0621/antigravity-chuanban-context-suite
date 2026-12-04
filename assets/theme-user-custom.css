@@ -48,6 +48,26 @@ span[style*="fade-in"] {
 }
 
 /* ============================================================================
+ * Antigravity 2.38.0+ 冬季飘雪叠加层兼容修复
+ * 根因：2.38.0 在 #antigravity.agentSidePanelInputBox 首位插入了 z-[2] 的
+ * [data-testid="holiday-snow-overlay"]（无 aria-hidden），会被船板顶部托盘规则
+ * :nth-child(1 of div:not(...)) 误染成不透明背景从而完全遮挡输入框并削平顶部圆角。
+ * 使用 :not(#__ag_s1):not(#__ag_s2) 精确压过 (1,10,2) 特异性并还原透明叠加层与圆角。
+ * ============================================================================ */
+:is(#antigravity\.agentSidePanelInputBox, [id="antigravity.agentSidePanelInputBox"], .surface-composer) > div[data-testid="holiday-snow-overlay"]:not(#__ag_s1):not(#__ag_s2),
+:is(#antigravity\.agentSidePanelInputBox, [id="antigravity.agentSidePanelInputBox"], .surface-composer) > div[data-testid="holiday-frost-overlay"]:not(#__ag_s1):not(#__ag_s2) {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-bottom: 0 solid transparent !important;
+  box-shadow: none !important;
+}
+
+:is(#antigravity\.agentSidePanelInputBox, [id="antigravity.agentSidePanelInputBox"], .surface-composer) > div[data-testid="holiday-snow-overlay"]:first-child + .surface-composer-card:not(#__ag_s1):not(#__ag_s2) {
+  border-top-left-radius: calc(var(--nux-composer-frame-radius, 21px) - var(--ag-composer-bw, 2px)) !important;
+  border-top-right-radius: calc(var(--nux-composer-frame-radius, 21px) - var(--ag-composer-bw, 2px)) !important;
+}
+
+/* ============================================================================
  * 工作台高频效率增强样式（纯静态轻量样式，0 无限动画，0 :has()）
  * ============================================================================ */
 

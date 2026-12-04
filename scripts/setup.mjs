@@ -371,8 +371,8 @@ function mergeChuanbanUserConfig(srcCfgPath, dstCfgPath, preExisting = null) {
       }
     } catch {}
   }
-  const VALID_LIGHT_PRESETS = new Set(['native', 'morandi', 'absolutely', 'claude-desktop-purewhite', 'vintage-deep']);
-  const VALID_DARK_PRESETS = new Set(['onyx', 'claude-warm']);
+  const VALID_LIGHT_PRESETS = new Set(['native', 'morandi', 'absolutely', 'claude-desktop-purewhite', 'vintage-deep', 'meadow']);
+  const VALID_DARK_PRESETS = new Set(['onyx', 'claude-warm', 'forest-night']);
   const merged = {
     ...templateCfg,
     ...(existing && typeof existing === 'object' ? existing : {}),
@@ -758,7 +758,7 @@ function waitForLiveGuardianPid(stateDir, maxWaitMs = 4500) {
 }
 
 function deployGuardianAndAutostart(stateDir, backupDir) {
-  console.log('[4/5] Deploying ContextMeter v0.8.10 (slim) + Chuanban v6.0.7 (Antigravity 2.36.0+) CDP daemon & OS autostart...');
+  console.log('[4/5] Deploying ContextMeter v0.8.10 (slim) + Chuanban v6.2.2 (Antigravity 2.38.0+) CDP daemon & OS autostart...');
   const scriptsDir = path.join(os.homedir(), '.gemini', 'antigravity', 'scripts');
   fs.mkdirSync(scriptsDir, { recursive: true });
 
