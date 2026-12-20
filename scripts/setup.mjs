@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import http from 'node:http';
 import { execSync, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { getGoMemLimitStatus, setGoMemLimit, unsetGoMemLimit } from './go-mem-limit.mjs';
@@ -47,6 +48,7 @@ function getArg(flag, fallback = null) {
 }
 
 const USE_LATEST = process.argv.includes('--latest');
+const WITH_CONTEXT_VIEWER = process.argv.includes('--with-context-viewer');
 const SKIP_TESTS = process.argv.includes('--skip-tests');
 const SKIP_VERIFY = process.argv.includes('--skip-verify');
 const SKIP_SUPER_TTC_FIX = process.argv.includes('--skip-super-ttc-fix');
@@ -767,6 +769,177 @@ function waitForLiveGuardianPid(stateDir, maxWaitMs = 4500) {
   return null;
 }
 
+function writeSuiteModeManifest(withContextViewer) {
+  const userDir = path.join(os.homedir(), '.gemini', 'antigravity', 'theme-patch', 'user');
+  fs.mkdirSync(userDir, { recursive: true });
+  const manifestPath = path.join(userDir, 'suite-mode.json');
+  const payload = {
+    mode: withContextViewer ? 'with-context-viewer' : 'pure-chuanban',
+    contextViewer: Boolean(withContextViewer),
+    updatedAt: new Date().toISOString()
+  };
+  fs.writeFileSync(manifestPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+}
+
+function resolveAntigravityCdpPorts() {
+  const home = os.homedir();
+  const dirs =
+    process.platform === 'win32'
+      ? [
+          path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Antigravity'),
+          path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Antigravity - Insiders')
+        ]
+      : process.platform === 'darwin'
+      ? [
+          path.join(home, 'Library', 'Application Support', 'Antigravity'),
+          path.join(home, 'Library', 'Application Support', 'Antigravity - Insiders')
+        ]
+      : [
+          path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Antigravity'),
+          path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Antigravity - Insiders')
+        ];
+  const ports = new Set();
+  for (const dir of dirs) {
+    try {
+      const pf = path.join(dir, 'DevToolsActivePort');
+      if (fs.existsSync(pf)) {
+        const port = Number.parseInt(fs.readFileSync(pf, 'utf8').trim().split(/\r?\n/)[0], 10);
+        if (Number.isFinite(port) && port > 0) ports.add(port);
+      }
+    } catch {}
+  }
+  return Array.from(ports);
+}
+
+function fetchJsonQuick(url) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: 1200 }, (res) => {
+      let d = '';
+      res.on('data', (c) => { d += c; });
+      res.on('end', () => {
+        try { resolve(JSON.parse(d)); } catch { resolve(null); }
+      });
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
+
+async function unmountLiveContextMeterViaCdp() {
+  for (const port of resolveAntigravityCdpPorts()) {
+    const targets = await fetchJsonQuick(`http://127.0.0.1:${port}/json/list`);
+    if (!Array.isArray(targets)) continue;
+    const pages = targets.filter(
+      (t) =>
+        t?.type === 'page' &&
+        t.webSocketDebuggerUrl &&
+        /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\//i.test(String(t.url || '')) &&
+        (/\bAntigravity\b/i.test(String(t.title || '')) || /\/c\/[0-9a-f-]{8,}/i.test(String(t.url || '')))
+    );
+    for (const page of pages) {
+      let ws;
+      try {
+        ws = new WebSocket(page.webSocketDebuggerUrl);
+        await new Promise((res, rej) => {
+          const t = setTimeout(() => rej(new Error('ws timeout')), 2500);
+          ws.addEventListener('open', () => { clearTimeout(t); res(); }, { once: true });
+          ws.addEventListener('error', (e) => { clearTimeout(t); rej(e); }, { once: true });
+        });
+        await new Promise((resolve) => {
+          const t = setTimeout(resolve, 2500);
+          const onMsg = (ev) => {
+            try {
+              const m = JSON.parse(String(ev.data));
+              if (m.id === 1) {
+                clearTimeout(t);
+                ws.removeEventListener('message', onMsg);
+                resolve();
+              }
+            } catch {}
+          };
+          ws.addEventListener('message', onMsg);
+          ws.send(
+            JSON.stringify({
+              id: 1,
+              method: 'Runtime.evaluate',
+              params: {
+                returnByValue: true,
+                expression: `(() => {
+                  try { if (typeof globalThis.__AGContextMeter?.dispose === 'function') globalThis.__AGContextMeter.dispose(); } catch {}
+                  try {
+                    const disposers = globalThis.__AGContextMeterDisposers;
+                    if (disposers && typeof disposers[Symbol.iterator] === 'function') {
+                      for (const fn of Array.from(disposers)) {
+                        try { if (typeof fn === 'function') fn(); } catch {}
+                      }
+                      if (typeof disposers.clear === 'function') disposers.clear();
+                    }
+                  } catch {}
+                  try {
+                    for (const n of Array.from(document.querySelectorAll('#ag-context-meter'))) {
+                      try { if (typeof n.__agForceDispose === 'function') n.__agForceDispose(); } catch {}
+                      try { n.remove(); } catch {}
+                    }
+                  } catch {}
+                  try { document.getElementById('ag-topbar-host-fix')?.remove(); } catch {}
+                  for (const k of ['__AGContextMeter', '__AGContextMeterCore', '__AGContextMeterLive', '__AGContextMeterLoadedSig', '__AGContextMeterBuildSig']) {
+                    try { delete globalThis[k]; } catch { try { globalThis[k] = null; } catch {} }
+                  }
+                  return !document.getElementById('ag-context-meter');
+                })()`
+              }
+            })
+          );
+        });
+      } catch {} finally {
+        try { ws?.close(); } catch {}
+      }
+    }
+  }
+}
+
+function retirePatchGuardianAndAutostart(stateDir) {
+  console.log('[1/3] Pure Chuanban mode: retiring ContextViewer & AntigravityPatchGuardian...');
+  stopExistingGuardian(stateDir);
+
+  const scriptsDir = path.join(os.homedir(), '.gemini', 'antigravity', 'scripts');
+  for (const rel of ['antigravity-patch-guardian.mjs', 'AntigravityPatchGuardian.vbs']) {
+    try {
+      const p = path.join(scriptsDir, rel);
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    } catch {}
+  }
+  for (const rel of ['.live-session.json', 'patch-guardian.pid', 'patch-guardian.startup.lock']) {
+    try {
+      const p = path.join(stateDir, rel);
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    } catch {}
+  }
+
+  if (process.platform === 'win32') {
+    spawnSync('schtasks', ['/Delete', '/TN', 'AntigravityPatchGuardian', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+      timeout: 6000
+    });
+    spawnSync(
+      'reg',
+      ['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'AntigravityPatchGuardian', '/f'],
+      { stdio: 'ignore', windowsHide: true, timeout: 4000 }
+    );
+  } else if (process.platform === 'darwin') {
+    const uid = process.getuid ? process.getuid() : 501;
+    const label = 'com.antigravity.contextpatch';
+    const plistPath = path.join(os.homedir(), 'Library', 'LaunchAgents', `${label}.plist`);
+    try { execSync(`launchctl bootout gui/${uid}/${label} 2>/dev/null || true`); } catch {}
+    try { if (fs.existsSync(plistPath)) fs.unlinkSync(plistPath); } catch {}
+  } else {
+    const unitPath = path.join(os.homedir(), '.config', 'systemd', 'user', 'antigravity-contextpatch.service');
+    try { execSync('systemctl --user disable --now antigravity-contextpatch.service 2>/dev/null || true'); } catch {}
+    try { if (fs.existsSync(unitPath)) fs.unlinkSync(unitPath); } catch {}
+  }
+}
+
 function deployGuardianAndAutostart(stateDir, backupDir) {
   console.log('[4/5] Deploying ContextMeter v0.8.10 (slim) + Chuanban v6.3.19 (Antigravity 2.42.0+) CDP daemon & OS autostart...');
   const scriptsDir = path.join(os.homedir(), '.gemini', 'antigravity', 'scripts');
@@ -893,10 +1066,11 @@ async function main() {
       JSON.stringify(
         {
           dryRun: true,
+          mode: WITH_CONTEXT_VIEWER ? 'with-context-viewer' : 'pure-chuanban',
           node: process.version,
           platform: process.platform,
           skillRoot: SKILL_ROOT,
-          viewerDir,
+          viewerDir: WITH_CONTEXT_VIEWER ? viewerDir : null,
           themeRepoDir,
           stateDir,
           useLatest: USE_LATEST
@@ -908,10 +1082,19 @@ async function main() {
     return;
   }
 
-  ensureViewerRepoAndPatch(viewerDir, stateDir);
-  configureStateAndCheckAsar(viewerDir, stateDir);
-  installChuanbanTheme(themeRepoDir, backupDir);
-  deployGuardianAndAutostart(stateDir, backupDir);
+  if (WITH_CONTEXT_VIEWER) {
+    ensureViewerRepoAndPatch(viewerDir, stateDir);
+    configureStateAndCheckAsar(viewerDir, stateDir);
+    installChuanbanTheme(themeRepoDir, backupDir);
+    writeSuiteModeManifest(true);
+    deployGuardianAndAutostart(stateDir, backupDir);
+  } else {
+    retirePatchGuardianAndAutostart(stateDir);
+    await unmountLiveContextMeterViaCdp();
+    console.log('[2/3] Installing & adapting Chuanban theme (Pure Chuanban mode)...');
+    installChuanbanTheme(themeRepoDir, backupDir);
+    writeSuiteModeManifest(false);
+  }
 
   if (GO_MEM_LIMIT) {
     const res =
@@ -934,15 +1117,19 @@ async function main() {
   }
 
   if (!SKIP_VERIFY) {
-    console.log('[5/5] Waiting for daemon warmup & verifying live state...');
+    console.log(
+      WITH_CONTEXT_VIEWER
+        ? '[5/5] Waiting for daemon warmup & verifying live state...'
+        : '[3/3] Waiting for daemon warmup & verifying live state...'
+    );
     await new Promise((r) => setTimeout(r, 4500));
     const vRes = spawnSync(process.execPath, [path.join(__dirname, 'verify.mjs')], {
       stdio: 'inherit',
       windowsHide: true
     });
     if (vRes.status !== 0) {
-      console.log('      Initial verify still warming up; retrying verify.mjs in 3s...');
-      await new Promise((r) => setTimeout(r, 3000));
+      console.log('      Initial verify still warming up; retrying verify.mjs in 6s...');
+      await new Promise((r) => setTimeout(r, 6000));
       runChecked(process.execPath, [path.join(__dirname, 'verify.mjs')]);
     }
   }

@@ -20,36 +20,97 @@
   }
 
   // =========================================================================
-  // 1. 底部胶囊 DSH Harness 风格格式化（纯事件驱动，零额外轮询）
+  // 1. 底部胶囊 DSH Harness 风格格式化（纯事件驱动，零额外轮询，兼容船板 v6.0~v6.3.19+）
   // =========================================================================
+  function parseTokValue(str) {
+    if (!str) return null;
+    const m = String(str).trim().match(/^(\d+(?:\.\d+)?)([kKmM])?$/);
+    if (!m) return null;
+    const n = parseFloat(m[1]);
+    if (!Number.isFinite(n)) return null;
+    const unit = (m[2] || '').toLowerCase();
+    if (unit === 'm') return n * 1e6;
+    if (unit === 'k') return n * 1e3;
+    return n;
+  }
+
   function parseMetricsPayload(payload) {
     if (!payload || !payload.hasData) return null;
     const inlineHtml = String(payload.__agRawInlineHtml || payload.inlineHtml || '');
+    const tooltipHtml = String(payload.tooltipHtml || '');
     const tmp = document.createElement('div');
     tmp.innerHTML = inlineHtml;
     const plain = (tmp.textContent || '').replace(/\s+/g, ' ').trim();
 
+    let ttPlain = '';
+    if (tooltipHtml) {
+      const ttTmp = document.createElement('div');
+      ttTmp.innerHTML = tooltipHtml;
+      ttPlain = (ttTmp.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+
     const tpsMatch = plain.match(/(\d+(?:\.\d+)?)\s*tok\/s/i);
-    const ttftMatch = plain.match(/\b(TTFT|Hold)\s+([0-9.]+s)/i);
-    const ctxMatch = plain.match(/Ctx\s+([0-9.]+[kKmM]?)\s*\/\s*([0-9.]+[kKmM]?)\s*\((\d+)%\)/i);
+    let ttftMatch = plain.match(/\b(TTFT|Hold)\s+([0-9.]+s)/i);
+    if (!ttftMatch && ttPlain) {
+      const ttTtft = ttPlain.match(/\b(TTFT|Hold)\s+([0-9.]+)s\b/i);
+      if (ttTtft) {
+        const secs = parseFloat(ttTtft[2]);
+        ttftMatch = [ttTtft[0], ttTtft[1], Number.isFinite(secs) ? `${secs.toFixed(1)}s` : `${ttTtft[2]}s`];
+      }
+    }
+
+    let ctxUsed = null;
+    let ctxLimit = null;
+    let pct = null;
+
+    // 1) 兼容船板 v6.0~v6.2 旧格式：Ctx 182k/512k (36%)
+    const legacyCtx = plain.match(/\bCtx\s+([0-9.]+[kKmM]?)\s*\/\s*([0-9.]+[kKmM]?)\s*\((\d+)%\)/i);
+    if (legacyCtx) {
+      ctxUsed = legacyCtx[1];
+      ctxLimit = legacyCtx[2];
+      pct = Math.max(0, Math.min(100, parseInt(legacyCtx[3], 10) || 0));
+    } else {
+      // 2) 适配船板 v6.3.2~v6.3.19+ 新格式：450/512k 或 450k/512k + tooltipHtml 中的 88%
+      const ratioMatch = plain.match(/(?:^|[\s·])(\d+(?:\.\d+)?[kKmM]?)\s*\/\s*(\d+(?:\.\d+)?[kKmM])(?=$|[\s·])/i);
+      if (ratioMatch) {
+        ctxUsed = ratioMatch[1];
+        ctxLimit = ratioMatch[2];
+        const ttPct = ttPlain.match(/(?:已用|used)\s*(\d+)%|(\d+)%\s*(?:used|已用)/i);
+        if (ttPct) {
+          pct = Math.max(0, Math.min(100, parseInt(ttPct[1] || ttPct[2], 10) || 0));
+        } else {
+          // 按比值回退估算（若 used 无单位而 limit 带 k/M，则继承同单位）
+          const limitUnitMatch = ctxLimit.match(/[kKmM]$/);
+          const usedForCalc = /[kKmM]$/.test(ctxUsed) || !limitUnitMatch ? ctxUsed : `${ctxUsed}${limitUnitMatch[0]}`;
+          const uVal = parseTokValue(usedForCalc);
+          const lVal = parseTokValue(ctxLimit);
+          if (uVal !== null && lVal && lVal > 0) {
+            pct = Math.max(0, Math.min(100, Math.round((uVal / lVal) * 100)));
+          }
+        }
+      }
+    }
+
     const outMatch = plain.match(/\bOut\s+([0-9.]+[kKmM]?)/i);
     const subMatch = plain.match(/(\+\d+\s*sub)/i);
+    const ringMatch = inlineHtml.match(/<svg\b[^>]*class="[^"]*\bag-ctx-ring\b[^"]*"[\s\S]*?<\/svg>/i);
 
     let ctxClass = 'ag-ctx-ok';
     if (inlineHtml.includes('ag-ctx-crit')) ctxClass = 'ag-ctx-crit';
     else if (inlineHtml.includes('ag-ctx-warn')) ctxClass = 'ag-ctx-warn';
 
-    const pct = ctxMatch ? Math.max(0, Math.min(100, parseInt(ctxMatch[3], 10) || 0)) : null;
     return {
+      plain,
       tps: tpsMatch ? tpsMatch[1] : null,
       ttftKind: ttftMatch ? ttftMatch[1] : null,
       ttftVal: ttftMatch ? ttftMatch[2] : null,
-      ctxUsed: ctxMatch ? ctxMatch[1] : null,
-      ctxLimit: ctxMatch ? ctxMatch[2] : null,
+      ctxUsed,
+      ctxLimit,
       ctxPct: pct,
       ctxClass,
       outTok: outMatch ? outMatch[1] : null,
-      subBadge: subMatch ? subMatch[1] : null
+      subBadge: subMatch ? subMatch[1] : null,
+      ringSvg: ringMatch ? ringMatch[0] : ''
     };
   }
 
@@ -60,6 +121,8 @@
       parts.push(
         `<span>入 ${parsed.ctxUsed}/${parsed.ctxLimit} <span class="${parsed.ctxClass}">(${parsed.ctxPct}%)</span></span>`
       );
+    } else if (parsed.ctxUsed && parsed.ctxLimit) {
+      parts.push(`<span>入 <span class="${parsed.ctxClass}">${parsed.ctxUsed}/${parsed.ctxLimit}</span></span>`);
     }
     if (parsed.outTok) {
       parts.push(`<span>出 ${parsed.outTok}</span>`);
@@ -74,22 +137,30 @@
     if (parsed.subBadge) {
       parts.push(`<span class="ag-sub-badge">${parsed.subBadge}</span>`);
     }
-    return parts.join('<span class="ag-sep">·</span>');
+    const body = parts.join('<span class="ag-sep">·</span>');
+    return parsed.ringSvg ? `${body}${parsed.ringSvg}` : body;
   }
+
+  const DSH_FORMAT_VER = 2;
 
   function transformPayloadForBottom(payload) {
     if (!payload || !payload.hasData || !payload.inlineHtml) return payload;
-    if (payload.__agDshFormatted) return payload;
-    // 兼容船板 v6.0.0+ compact 紧凑圆环模式：含 ag-ctx-ring 且不含 Ctx 时直接透传原生紧凑胶囊
-    if (String(payload.inlineHtml).includes('ag-ctx-ring') && !/\bCtx\b/i.test(String(payload.inlineHtml))) {
-      return payload;
-    }
+    if (payload.__agDshFormatted === DSH_FORMAT_VER) return payload;
+    const rawInline = String(payload.__agRawInlineHtml || payload.inlineHtml);
     const parsed = parseMetricsPayload(payload);
     if (!parsed) return payload;
+    // 兼容船板 compact 紧凑圆环模式（仅在 plain 无 Out 且无 Ctx 时无损透传原生紧凑胶囊）
+    if (parsed.ringSvg && !parsed.outTok && !/\bCtx\b/i.test(parsed.plain)) {
+      return Object.assign({}, payload, {
+        __agDshFormatted: DSH_FORMAT_VER,
+        __agRawInlineHtml: rawInline,
+        inlineHtml: rawInline
+      });
+    }
     return Object.assign({}, payload, {
-      __agDshFormatted: true,
-      __agRawInlineHtml: payload.inlineHtml,
-      inlineHtml: buildDshBottomInlineHtml(parsed, payload.inlineHtml)
+      __agDshFormatted: DSH_FORMAT_VER,
+      __agRawInlineHtml: rawInline,
+      inlineHtml: buildDshBottomInlineHtml(parsed, rawInline)
     });
   }
 
@@ -109,18 +180,18 @@
       const byId = window.__ag_metrics_by_id;
       if (byId && typeof byId === 'object') {
         for (const k of Object.keys(byId)) {
-          if (byId[k] && byId[k].hasData && !byId[k].__agDshFormatted) {
+          if (byId[k] && byId[k].hasData && byId[k].__agDshFormatted !== DSH_FORMAT_VER) {
             byId[k] = transformPayloadForBottom(byId[k]);
           }
         }
       }
-      if (window.__ag_last_metrics && window.__ag_last_metrics.hasData && !window.__ag_last_metrics.__agDshFormatted) {
+      if (window.__ag_last_metrics && window.__ag_last_metrics.hasData && window.__ag_last_metrics.__agDshFormatted !== DSH_FORMAT_VER) {
         window.__ag_last_metrics = transformPayloadForBottom(window.__ag_last_metrics);
       }
       document.querySelectorAll('#ag-live-metrics-pill, .ag-live-metrics-pill').forEach((pill) => {
         const cid = String(pill.getAttribute('data-ag-cascade-id') || '').trim().toLowerCase();
         const textEl = pill.querySelector('.ag-live-metrics-text, #ag-live-metrics-text') || pill;
-        const p = (byId && cid && byId[cid]) || null;
+        const p = (byId && cid && byId[cid]) || window.__ag_last_metrics || null;
         if (p && p.hasData && p.inlineHtml && textEl && textEl.innerHTML !== p.inlineHtml) {
           textEl.innerHTML = p.inlineHtml;
         }
@@ -460,12 +531,29 @@
     boot.onCleanup(cleanup);
   }
 
+  function hasContextViewerPresent() {
+    return Boolean(document.getElementById(METER_ID) || window.__AGContextMeterLive);
+  }
+
+  function startContextViewerKeepalive() {
+    if (disposed || reconnectTimer) return;
+    reconnectTimer = setInterval(() => {
+      if (disposed) return;
+      if (!hasContextViewerPresent()) {
+        clearInterval(reconnectTimer);
+        reconnectTimer = null;
+        return;
+      }
+      if (!boundMeter || !boundMeter.isConnected) ensureBound();
+    }, 15000);
+  }
+
   document.addEventListener('pointerdown', onDocInteraction, true);
   document.addEventListener('click', onDocInteraction, true);
-  ensureBound();
-  reconnectTimer = setInterval(() => {
-    if (!boundMeter || !boundMeter.isConnected) ensureBound();
-  }, 15000);
+  if (hasContextViewerPresent()) {
+    ensureBound();
+    startContextViewerKeepalive();
+  }
 })();
 
 // =========================================================================
@@ -1282,6 +1370,11 @@
     return btn;
   }
 
+  function isOmniGatewayAvailable() {
+    const live = window.__AGContextMeterLive;
+    return Boolean(live && live.port && live.token);
+  }
+
   function buildExtensionFragment(ctxInfo) {
     const frag = document.createDocumentFragment();
     let hasItems = false;
@@ -1295,11 +1388,13 @@
     if (ctxInfo.filePath) {
       addSep();
       hasItems = true;
-      frag.appendChild(
-        makeMenuButton('⚡ Omni 流式预览', '', () => {
-          void openOmniViewer(ctxInfo.filePath);
-        })
-      );
+      if (isOmniGatewayAvailable()) {
+        frag.appendChild(
+          makeMenuButton('⚡ Omni 流式预览', '', () => {
+            void openOmniViewer(ctxInfo.filePath);
+          })
+        );
+      }
       frag.appendChild(
         makeMenuButton('📎 作为 @引用 填入', '', () => {
           fillComposerText(`@${ctxInfo.filePath}`, '已填入 @引用');
@@ -1485,7 +1580,11 @@
     if (token.kind === 'url') {
       openExternalUrl(token.value);
     } else if (token.kind === 'file') {
-      void openOmniViewer(token.value);
+      if (isOmniGatewayAvailable()) {
+        void openOmniViewer(token.value);
+      } else {
+        copyToClipboard(token.value);
+      }
     }
   }
 

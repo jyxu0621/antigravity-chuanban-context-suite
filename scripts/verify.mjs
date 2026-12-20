@@ -17,6 +17,24 @@ import { getGoMemLimitStatus } from './go-mem-limit.mjs';
 const require = createRequire(import.meta.url);
 const SKIP_CDP = process.argv.includes('--skip-cdp');
 const ALLOW_SUPER_TTC = process.argv.includes('--allow-super-ttc');
+const FORCE_PURE_CHUANBAN = process.argv.includes('--pure-chuanban');
+const FORCE_WITH_CONTEXT_VIEWER = process.argv.includes('--with-context-viewer');
+
+function resolveExpectContextViewer(home) {
+  if (FORCE_PURE_CHUANBAN) return false;
+  if (FORCE_WITH_CONTEXT_VIEWER) return true;
+  const modeFile = path.join(home, '.gemini', 'antigravity', 'theme-patch', 'user', 'suite-mode.json');
+  try {
+    if (fs.existsSync(modeFile)) {
+      const parsed = JSON.parse(fs.readFileSync(modeFile, 'utf8'));
+      if (typeof parsed?.contextViewer === 'boolean') return parsed.contextViewer;
+      if (parsed?.mode === 'pure-chuanban') return false;
+      if (parsed?.mode === 'with-context-viewer') return true;
+    }
+  } catch {}
+  const guardianScript = path.join(home, '.gemini', 'antigravity', 'scripts', 'antigravity-patch-guardian.mjs');
+  return fs.existsSync(guardianScript);
+}
 
 function resolveStateDir() {
   if (process.env.AG_METER_STATE_DIR) return process.env.AG_METER_STATE_DIR;
@@ -243,17 +261,23 @@ function probeWindowsFonts(home) {
   }
 }
 
-async function inspectLiveCdp() {
+async function inspectLiveCdp(expectContextViewer = false) {
   for (const port of resolveCdpCandidates()) {
     const targets = await fetchJson(`http://127.0.0.1:${port}/json/list`);
     if (!Array.isArray(targets)) continue;
-    const workbench = targets.find(
+    const loopbackPages = targets.filter(
       (t) =>
         t?.type === 'page' &&
         t.webSocketDebuggerUrl &&
         /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\//i.test(String(t.url || '')) &&
         !String(t.title || '').includes('Launchpad')
     );
+    const workbench =
+      loopbackPages.find(
+        (t) =>
+          /\bAntigravity\b/i.test(String(t.title || '')) ||
+          /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/(?:c\/[0-9a-f-]{8,}|$|\?)/i.test(String(t.url || ''))
+      ) || loopbackPages[0];
     if (!workbench) continue;
 
     const ws = new WebSocket(workbench.webSocketDebuggerUrl);
@@ -269,7 +293,7 @@ async function inspectLiveCdp() {
         const timer = setTimeout(() => {
           ws.removeEventListener('message', handler);
           reject(new Error('CDP evaluation timed out'));
-        }, 6000);
+        }, 12000);
         const handler = (ev) => {
           const msg = JSON.parse(String(ev.data));
           if (msg.id !== id) return;
@@ -297,7 +321,7 @@ async function inspectLiveCdp() {
         const closeBtn = sr?.getElementById('close');
         let bridgeModules = null;
         const live = window.__AGContextMeterLive || null;
-        if (live?.port && live?.token) {
+        if (${expectContextViewer ? 'true' : 'false'} && live?.port && live?.token) {
           try {
             const r = await fetch('http://127.0.0.1:' + live.port + '/modules-status', {
               method: 'POST',
@@ -329,9 +353,11 @@ async function inspectLiveCdp() {
             String(s.textContent || '').includes('agentStateDot')
           ),
           dshBottomPillHooked: Boolean(
-            typeof window.__agMeterPriorityCleanup === 'function' &&
-              typeof window.__ag_render_metrics === 'function'
+            typeof window.__ag_render_metrics === 'function' &&
+              (window.__ag_last_metrics?.__agDshFormatted === 2 ||
+                String(window.__ag_render_metrics).includes('transformPayloadForBottom'))
           ),
+          bottomPillText: (document.getElementById('ag-live-metrics-pill')?.textContent || '').trim() || null,
           workbenchEnhancerHooked:
             (typeof window.__agSuiteWorkbenchCleanup === 'function' &&
               typeof window.__agSuiteOpenOmni === 'function') ||
@@ -373,7 +399,7 @@ async function inspectLiveCdp() {
       })()`);
 
       let openZ = null, closedZ = null, rectH = null, maxH = null;
-      if (baseState?.hasPanelButtons) {
+      if (expectContextViewer && baseState?.hasPanelButtons) {
         await nodeSleep(60);
         const opened = await evalCdp(`(async () => {
           const host = document.getElementById('ag-context-meter');
@@ -423,6 +449,7 @@ async function inspectLiveCdp() {
 
 async function main() {
   const home = os.homedir();
+  const expectContextViewer = resolveExpectContextViewer(home);
   const stateDir = resolveStateDir();
   const viewerDir = resolveViewerRepoDir(stateDir);
   const guardianScript = path.join(home, '.gemini', 'antigravity', 'scripts', 'antigravity-patch-guardian.mjs');
@@ -455,11 +482,13 @@ async function main() {
   let themeCfg = null;
   try { themeCfg = JSON.parse(fs.readFileSync(themeConfig, 'utf8')); } catch {}
 
-  const guardianHealth = await probeGuardianHealth(stateDir);
-  const daemons = checkDaemons(stateDir, guardianHealth);
+  const guardianHealth = expectContextViewer
+    ? await probeGuardianHealth(stateDir)
+    : { skipped: true, mode: 'pure-chuanban' };
+  const daemons = checkDaemons(stateDir, expectContextViewer ? guardianHealth : null);
   const windowsFonts = probeWindowsFonts(home);
   const goMemLimit = getGoMemLimitStatus();
-  const cdp = SKIP_CDP ? { skipped: true } : await inspectLiveCdp();
+  const cdp = SKIP_CDP ? { skipped: true } : await inspectLiveCdp(expectContextViewer);
 
   const themeConfigAdapted = Boolean(
     themeCfg &&
@@ -473,31 +502,45 @@ async function main() {
       themeCfg.modules?.customJs !== false
   );
 
-  const chineseDisabledInDiskAndRuntime = Boolean(
-    modulesJson?.modules?.chinese?.enabled === false &&
-      String(modulesJson?.modules?.chinese?.language || '').toLowerCase() === 'en' &&
-      (effectiveModules ? effectiveModules.chinese?.enabled === false && effectiveModules.chinese?.language === 'en' : true) &&
-      guardianHealth.wantZh !== true
-  );
+  const chineseDisabledInDiskAndRuntime = expectContextViewer
+    ? Boolean(
+        modulesJson?.modules?.chinese?.enabled === false &&
+          String(modulesJson?.modules?.chinese?.language || '').toLowerCase() === 'en' &&
+          (effectiveModules ? effectiveModules.chinese?.enabled === false && effectiveModules.chinese?.language === 'en' : true) &&
+          guardianHealth.wantZh !== true
+      )
+    : true;
 
   const superTtcOk = ALLOW_SUPER_TTC || !(windowsFonts && windowsFonts.superTtcActive === true);
 
-  const staticOk =
-    Boolean(viewerDir) &&
-    cleanAsar !== false &&
-    fs.existsSync(guardianScript) &&
-    themeConfigAdapted &&
-    fs.existsSync(themeCustomJs) &&
-    fs.existsSync(themeCustomCss) &&
-    Boolean(
-      modulesJson?.modules?.meter?.enabled !== false &&
-        chineseDisabledInDiskAndRuntime &&
-        modulesJson?.modules?.proxy?.enabled === false
-    ) &&
-    superTtcOk &&
-    daemons.themeDaemonPids.length > 0 &&
-    daemons.patchGuardianPids.length === 1 &&
-    Boolean(guardianHealth.ok && guardianHealth.bannedRoutesZero);
+  const staticOk = expectContextViewer
+    ? Boolean(
+        Boolean(viewerDir) &&
+          cleanAsar !== false &&
+          fs.existsSync(guardianScript) &&
+          themeConfigAdapted &&
+          fs.existsSync(themeCustomJs) &&
+          fs.existsSync(themeCustomCss) &&
+          Boolean(
+            modulesJson?.modules?.meter?.enabled !== false &&
+              chineseDisabledInDiskAndRuntime &&
+              modulesJson?.modules?.proxy?.enabled === false
+          ) &&
+          superTtcOk &&
+          daemons.themeDaemonPids.length > 0 &&
+          daemons.patchGuardianPids.length === 1 &&
+          Boolean(guardianHealth.ok && guardianHealth.bannedRoutesZero)
+      )
+    : Boolean(
+        cleanAsar !== false &&
+          !fs.existsSync(guardianScript) &&
+          themeConfigAdapted &&
+          fs.existsSync(themeCustomJs) &&
+          fs.existsSync(themeCustomCss) &&
+          superTtcOk &&
+          daemons.themeDaemonPids.length > 0 &&
+          daemons.patchGuardianPids.length === 0
+      );
 
   const deletedOk = Boolean(
     cdp.state?.deletedAbsent &&
@@ -507,36 +550,53 @@ async function main() {
   const liveOk =
     SKIP_CDP ||
     !cdp.found ||
-    Boolean(
-      cdp.state?.chuanbanVersion &&
-        cdp.state?.chuanbanI18nObserver === true &&
-        cdp.state?.chuanbanTokenAnalyticsReady === true &&
-        cdp.state?.snowOverlayTransparent !== false &&
-        cdp.state?.chuanbanGpuCssApplied === true &&
-        cdp.state?.dshBottomPillHooked === true &&
-        cdp.state?.workbenchEnhancerHooked === true &&
-        cdp.state?.contextMeterMounted === true &&
-        cdp.state?.speedBadgeMounted === true &&
-        cdp.state?.speedWaitSvgMounted === true &&
-        cdp.state?.speedTabMounted === true &&
-        cdp.state?.i18nBooted === false &&
-        cdp.state?.liveCapabilitiesOk === true &&
-        cdp.state?.bridgeModulesOk === true &&
-        cdp.state?.openZ === '2147483500' &&
-        cdp.state?.closedZ === '20' &&
-        (cdp.state?.panelHeight == null || cdp.state.panelHeight <= 580) &&
-        deletedOk
-    );
+    (expectContextViewer
+      ? Boolean(
+          cdp.state?.chuanbanVersion &&
+            cdp.state?.chuanbanI18nObserver === true &&
+            cdp.state?.chuanbanTokenAnalyticsReady === true &&
+            cdp.state?.snowOverlayTransparent !== false &&
+            cdp.state?.chuanbanGpuCssApplied === true &&
+            cdp.state?.dshBottomPillHooked === true &&
+            cdp.state?.workbenchEnhancerHooked === true &&
+            cdp.state?.contextMeterMounted === true &&
+            cdp.state?.speedBadgeMounted === true &&
+            cdp.state?.speedWaitSvgMounted === true &&
+            cdp.state?.speedTabMounted === true &&
+            cdp.state?.i18nBooted === false &&
+            cdp.state?.liveCapabilitiesOk === true &&
+            cdp.state?.bridgeModulesOk === true &&
+            cdp.state?.openZ === '2147483500' &&
+            cdp.state?.closedZ === '20' &&
+            (cdp.state?.panelHeight == null || cdp.state.panelHeight <= 580) &&
+            deletedOk
+        )
+      : Boolean(
+          cdp.state?.chuanbanVersion &&
+            cdp.state?.chuanbanI18nObserver === true &&
+            cdp.state?.chuanbanTokenAnalyticsReady === true &&
+            cdp.state?.snowOverlayTransparent !== false &&
+            cdp.state?.chuanbanGpuCssApplied === true &&
+            cdp.state?.dshBottomPillHooked === true &&
+            cdp.state?.workbenchEnhancerHooked === true &&
+            cdp.state?.contextMeterMounted === false &&
+            cdp.state?.i18nBooted === false
+        ));
 
   const remediations = [];
-  if (daemons.patchGuardianPids.length > 1) {
+  if (expectContextViewer && daemons.patchGuardianPids.length > 1) {
     remediations.push(
-      `Duplicate AntigravityPatchGuardian processes detected (${daemons.patchGuardianPids.join(', ')}); re-run \`node scripts/setup.mjs\` to stop stale guardians and keep a single instance.`
+      `Duplicate AntigravityPatchGuardian processes detected (${daemons.patchGuardianPids.join(', ')}); re-run \`node scripts/setup.mjs --with-context-viewer\` to stop stale guardians and keep a single instance.`
     );
   }
-  if (!chineseDisabledInDiskAndRuntime) {
+  if (!expectContextViewer && (daemons.patchGuardianPids.length > 0 || fs.existsSync(guardianScript))) {
     remediations.push(
-      'ContextViewer chinese module is still active or language is not "en"; re-run `node scripts/setup.mjs` to set modules.chinese.enabled=false and modules.chinese.language="en" and restart AntigravityPatchGuardian.'
+      'Leftover AntigravityPatchGuardian detected in pure-chuanban mode; run `node scripts/setup.mjs` to retire ContextViewer cleanly.'
+    );
+  }
+  if (expectContextViewer && !chineseDisabledInDiskAndRuntime) {
+    remediations.push(
+      'ContextViewer chinese module is still active or language is not "en"; re-run `node scripts/setup.mjs --with-context-viewer` to set modules.chinese.enabled=false and modules.chinese.language="en" and restart AntigravityPatchGuardian.'
     );
   }
   if (!superTtcOk) {
@@ -552,14 +612,15 @@ async function main() {
 
   const report = {
     ok: staticOk && liveOk,
-    viewerDir,
+    mode: expectContextViewer ? 'with-context-viewer' : 'pure-chuanban',
+    viewerDir: expectContextViewer ? viewerDir : null,
     guardianScriptExists: fs.existsSync(guardianScript),
     cleanOfficialAsar: cleanAsar,
     themeConfigAdapted,
     themeCustomJsExists: fs.existsSync(themeCustomJs),
     themeCustomCssExists: fs.existsSync(themeCustomCss),
     chineseDisabledInDiskAndRuntime,
-    modulesState: modulesJson?.modules || null,
+    modulesState: expectContextViewer ? modulesJson?.modules || null : null,
     windowsFonts,
     goMemLimit,
     daemons,
