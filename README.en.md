@@ -1,4 +1,4 @@
-# Antigravity Chuanban Theme Optimization Suite
+# Antigravity Chuanban Plus
 
 [简体中文](README.md) · **English**
 
@@ -76,7 +76,7 @@ Prerequisites: **Node.js `>= 22.0.0`** and **Git**.
 
 ### One-Sentence Prompt for AI Agents
 
-> Clone (or pull latest `main` of) `https://github.com/jyxu0621/antigravity-chuanban-context-suite` into `~/.gemini/config/skills/antigravity-chuanban-context-suite`, read `SKILL.md` and `README.en.md`, and run `node scripts/setup.mjs` followed by `node scripts/verify.mjs` to deploy and verify the Pure Chuanban `v6.3.19` suite (automatically retiring legacy ContextViewer; stay in pure CDP mode, do not modify `app.asar`, and do not force-kill Antigravity).
+> Clone (or pull latest `main` of) `https://github.com/jyxu0621/antigravity-chuanban-plus` into `~/.gemini/config/skills/antigravity-chuanban-context-suite`, read `SKILL.md` and `README.en.md`, and run `node scripts/setup.mjs` followed by `node scripts/verify.mjs` to deploy and verify the Pure Chuanban `v6.3.19` suite (automatically retiring legacy ContextViewer; stay in pure CDP mode, do not modify `app.asar`, and do not force-kill Antigravity).
 
 ### Manual Install or Upgrade
 
@@ -84,7 +84,7 @@ Prerequisites: **Node.js `>= 22.0.0`** and **Git**.
 
 ```powershell
 # Fresh install
-git clone https://github.com/jyxu0621/antigravity-chuanban-context-suite.git "$env:USERPROFILE\.gemini\config\skills\antigravity-chuanban-context-suite"
+git clone https://github.com/jyxu0621/antigravity-chuanban-plus.git "$env:USERPROFILE\.gemini\config\skills\antigravity-chuanban-context-suite"
 cd "$env:USERPROFILE\.gemini\config\skills\antigravity-chuanban-context-suite"
 
 # Existing install upgrade
@@ -100,7 +100,7 @@ node scripts/setup.mjs
 **macOS / Linux:**
 
 ```bash
-git clone https://github.com/jyxu0621/antigravity-chuanban-context-suite.git ~/.gemini/config/skills/antigravity-chuanban-context-suite
+git clone https://github.com/jyxu0621/antigravity-chuanban-plus.git ~/.gemini/config/skills/antigravity-chuanban-context-suite
 cd ~/.gemini/config/skills/antigravity-chuanban-context-suite
 node scripts/setup.mjs
 ```
@@ -153,7 +153,7 @@ Overwritten user files are backed up under `<STATE_DIR>/backups/skill-setup/`. S
 ## Repository Layout
 
 ```text
-antigravity-chuanban-context-suite/
+antigravity-chuanban-plus/
 ├── .gitattributes                       # Keeps .patch byte-exact with LF line endings
 ├── SKILL.md                             # Antigravity skill definition and execution rules
 ├── README.md                            # Chinese documentation

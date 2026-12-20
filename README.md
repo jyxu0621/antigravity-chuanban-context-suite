@@ -1,4 +1,4 @@
-# Antigravity 船板主题优化套件
+# Antigravity Chuanban Plus（船板主题增强优化套件）
 
 **简体中文** · [English](README.en.md)
 
@@ -76,7 +76,7 @@
 
 ### 一句话交给 AI Agent 部署
 
-> 请把 `https://github.com/jyxu0621/antigravity-chuanban-context-suite` 克隆（或拉取最新 `main`）到 `~/.gemini/config/skills/antigravity-chuanban-context-suite`，阅读 `SKILL.md` 和 `README.md`，运行 `node scripts/setup.mjs` 与 `node scripts/verify.mjs` 完成纯船板 `v6.3.19` 套件的部署与校验（默认自动退场旧版 ContextViewer；保持纯 CDP 模式，不修改 `app.asar`，不强杀 Antigravity 主进程）。
+> 请把 `https://github.com/jyxu0621/antigravity-chuanban-plus` 克隆（或拉取最新 `main`）到 `~/.gemini/config/skills/antigravity-chuanban-context-suite`，阅读 `SKILL.md` 和 `README.md`，运行 `node scripts/setup.mjs` 与 `node scripts/verify.mjs` 完成纯船板 `v6.3.19` 套件的部署与校验（默认自动退场旧版 ContextViewer；保持纯 CDP 模式，不修改 `app.asar`，不强杀 Antigravity 主进程）。
 
 ### 手动安装 / 旧机升级
 
@@ -84,7 +84,7 @@
 
 ```powershell
 # 首次安装
-git clone https://github.com/jyxu0621/antigravity-chuanban-context-suite.git "$env:USERPROFILE\.gemini\config\skills\antigravity-chuanban-context-suite"
+git clone https://github.com/jyxu0621/antigravity-chuanban-plus.git "$env:USERPROFILE\.gemini\config\skills\antigravity-chuanban-context-suite"
 cd "$env:USERPROFILE\.gemini\config\skills\antigravity-chuanban-context-suite"
 
 # 已安装旧版直接拉取更新
@@ -100,7 +100,7 @@ node scripts/setup.mjs
 **macOS / Linux：**
 
 ```bash
-git clone https://github.com/jyxu0621/antigravity-chuanban-context-suite.git ~/.gemini/config/skills/antigravity-chuanban-context-suite
+git clone https://github.com/jyxu0621/antigravity-chuanban-plus.git ~/.gemini/config/skills/antigravity-chuanban-context-suite
 cd ~/.gemini/config/skills/antigravity-chuanban-context-suite
 node scripts/setup.mjs
 ```
@@ -153,7 +153,7 @@ node scripts/storage-maintenance.mjs --status
 ## 仓库结构
 
 ```text
-antigravity-chuanban-context-suite/
+antigravity-chuanban-plus/
 ├── .gitattributes                       # 保持 .patch 原始字节与 LF 行尾
 ├── SKILL.md                             # Antigravity Skill 规范与 Agent 执行流程
 ├── README.md                            # 中文文档
