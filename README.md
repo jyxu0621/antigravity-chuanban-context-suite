@@ -21,15 +21,22 @@
 
 ## 预览 (Preview)
 
-> 注：以下预览图展示 Claude 风格整体工作台与上下文面板视觉；在当前 `v5.5.3 + v0.8.9` 极限精简版中，顶栏已进一步收口为仅保留「上下文圆环 + 速度胶囊」，累计 Token 统计已整合至船板原生「设置 → Token Analytics」，底部输入框新增 DSH 风格实时指标胶囊（`入 <used>/<limit> (<pct>%) · 出 <out> · <tps> tok/s · 首字 <ttft>`）。
+> 当前默认采用 **纯船板 `v6.3.19` 单守护模式**（仅 1 个 `AntigravityThemeDaemon` 进程，零额外后台守护）：顶栏彻底清爽无多余插件，累计统计使用左侧栏原生零 CDP **Token 统计** 插件，底部输入框展示修复版 **DSH 完整实时胶囊**（`入 <used>/<limit> (<pct>%) · 出 <out> · <tps> tok/s · 首字 <ttft>` + 原生彩色进度圆环 SVG）及完整悬停详情卡。
 
-**整窗 Claude 风格融合效果（已对会话标题、项目列表与对话记录打码脱敏）：**
+**1. 整窗 Claude 风格纯船板工作台（Morandi 暖纸主题 + 4,583 词条汉化 + 原生 Token 统计侧栏，已对侧栏项目/对话列表及私人信息打码脱敏）：**
 
-![整窗效果预览](assets/preview-workbench-full.png)
+![整窗纯船板效果预览](assets/preview-workbench-full.png)
 
-| 精简版当前会话上下文面板（高度上限 `580px`，已移除 Models/256K/Enhance/ProxyNoTun/配色抽屉） | 历史版本顶栏视觉参考 |
-| :---: | :---: |
-| ![当前会话上下文面板](assets/preview-context-panel.png) | ![顶栏胶囊预览](assets/preview-titlebar.png) |
+**2. 底部 DSH 完整实时指标胶囊 + 船板原生「上下文窗口」悬停详情卡（适配 `v6.3.2–v6.3.19+`，含指令/对话/缓存命中率与本轮/累计明细）：**
+
+![底部 DSH 胶囊与悬停详情卡预览](assets/preview-bottom-pill.png)
+
+<details>
+<summary>可选模式预览：通过 <code>--with-context-viewer</code> 开启的极简版 ContextViewer <code>v0.8.10</code> 上下文面板</summary>
+
+![可选极简版上下文面板预览](assets/preview-context-panel.png)
+
+</details>
 
 ---
 
@@ -142,7 +149,7 @@ node scripts/verify.mjs --skip-cdp
 node --test meter-core.test.js meter-renderer.test.js meter-integration.test.js meter-v083-fixes.test.js meter-hotload.test.js meter-elv91-speed.test.js meter-v089-usage.test.js meter-v234-compat.test.js
 ```
 
-> 被覆盖的用户配置和旧脚本会自动备份至 `<STATE_DIR>/backups/skill-setup/`。若需卸载，停止双守护进程并卸载船板后重启或重载 Antigravity 即可恢复原版界面。
+> 被覆盖的用户配置和旧脚本会自动备份至 `<STATE_DIR>/backups/skill-setup/`。若需卸载，停止船板守护进程（若开启了 `--with-context-viewer` 则一并停止 `AntigravityPatchGuardian`）并卸载船板后重启或重载 Antigravity 即可恢复原版界面。
 
 ---
 
@@ -156,19 +163,18 @@ antigravity-chuanban-context-suite/
 ├── README.md                            # 中文文档（本文件）
 ├── README.en.md                         # English documentation
 ├── assets/
-│   ├── antigravity-patch-guardian.mjs   # 超轻纯 CDP + 动态回环 HTTP 桥接守护脚本
-│   ├── preview-workbench-full.png       # 预览：整窗 Claude 风格主题 + 监控弹窗效果（已打码脱敏）
-│   ├── preview-titlebar.png             # 预览：历史版顶栏视觉参考
-│   ├── preview-context-panel.png        # 预览：精简版当前会话上下文面板
-│   ├── preview-tokens-panel.png         # 预览：历史版 Token 面板参考
-│   ├── theme-user-config.json           # 船板 v5.5.3 适配配置（单一汉化 + 底部指标 + Token Analytics）
-│   ├── theme-user-custom.css            # 高刷屏 GPU 合成减负 CSS（消除 144Hz 持续空转动画与模糊）
-│   └── theme-user-custom.js             # DSH 底部胶囊格式化 + 弹窗高优先级 z-index 与原生视图层级适配
+│   ├── antigravity-patch-guardian.mjs   # 可选超轻纯 CDP + 动态回环 HTTP 桥接守护脚本（--with-context-viewer）
+│   ├── preview-workbench-full.png       # 预览：纯船板 v6.3.19 整窗 Claude 风格工作台（已打码脱敏）
+│   ├── preview-bottom-pill.png          # 预览：修复版底部 DSH 实时指标胶囊与悬停详情卡
+│   ├── preview-context-panel.png        # 预览：可选极简版 ContextViewer 上下文面板
+│   ├── theme-user-config.json           # 船板 v6.3.19 适配配置（单一汉化 + 底部指标 + 原生 Token 统计）
+│   ├── theme-user-custom.css            # 高刷屏 GPU 合成减负 CSS + 冬季飘雪叠加层兼容修复
+│   └── theme-user-custom.js             # DSH 底部胶囊（适配 v6.3.2+）+ 工作台效率增强与可选顶栏层级适配
 ├── patches/
-│   └── context-viewer.patch             # 基于 upstream@1ec6f3d (v0.8.9) 的极限精简与零卡顿补丁
+│   └── context-viewer.patch             # 基于 upstream@ab5a41b (v0.8.10) 的可选极限精简与零卡顿补丁
 └── scripts/
-    ├── setup.mjs                        # 跨平台幂等安装与系统自启注册脚本
-    ├── verify.mjs                       # 静态 + 进程 + /health + 实时 CDP 联合验收脚本
+    ├── setup.mjs                        # 跨平台幂等安装脚本（默认纯船板单守护，自动退场旧版 ContextViewer）
+    ├── verify.mjs                       # 分模式静态 + 守护进程 + 实时 CDP 联合验收脚本
     ├── go-mem-limit.mjs                 # 可选用户级 GOMEMLIMIT 内存软上限配置与一键撤销工具
     └── storage-maintenance.mjs          # 只读存储体检与只移不删（可无损还原）日志/沙箱归档工具
 ```

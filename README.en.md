@@ -21,15 +21,22 @@ A **Claude-style UI beautification and localization plugin for Google Antigravit
 
 ## Preview
 
-> Note: Screenshots below show the overall Claude-style workbench and context popover aesthetic. In the current `v5.5.3 + v0.8.9` ultra-slim release, the titlebar is streamlined to just Context Ring + Speed capsule, cumulative token analytics live in Chuanban's native **Settings → Token Analytics**, and the bottom composer displays a DSH-style metrics capsule (`入 <used>/<limit> (<pct>%) · 出 <out> · <tps> tok/s · 首字 <ttft>`).
+> Defaults to **Pure Chuanban `v6.3.19` single-daemon mode** (only 1 `AntigravityThemeDaemon` process, zero extra background daemons): clean distraction-free titlebar, native zero-CDP **Token Analytics** sidebar plugin, and the fixed **full DSH bottom metrics capsule** (`入 <used>/<limit> (<pct>%) · 出 <out> · <tps> tok/s · 首字 <ttft>` + native colored SVG progress ring) with full hover breakdown card.
 
-**Full Claude-Style Workbench View (workspace names, session titles, diff counts, and chat transcript redacted):**
+**1. Full Pure Chuanban Workbench View (Morandi warm-paper Claude theme + 4,583-key localization + native Token Analytics sidebar; workspace names, project list, and private chat content redacted):**
 
-![Full Workbench Preview](assets/preview-workbench-full.png)
+![Full Pure Chuanban Workbench Preview](assets/preview-workbench-full.png)
 
-| Streamlined Context Panel (`580px` max height; Models/256K/Enhance/ProxyNoTun/color drawer removed) | Toolbar Visual Reference |
-| :---: | :---: |
-| ![Context Panel Preview](assets/preview-context-panel.png) | ![Toolbar Preview](assets/preview-titlebar.png) |
+**2. Fixed DSH Bottom Metrics Capsule + Native Context Window Hover Details Card (Chuanban `v6.3.2–v6.3.19+`, showing system/conversation split, cache hit rate, turn & session totals):**
+
+![Bottom DSH Capsule and Hover Details Card Preview](assets/preview-bottom-pill.png)
+
+<details>
+<summary>Optional Add-on Preview: Ultra-Slim ContextViewer <code>v0.8.10</code> Context Popover (enabled via <code>--with-context-viewer</code>)</summary>
+
+![Optional Context Panel Preview](assets/preview-context-panel.png)
+
+</details>
 
 ---
 
@@ -141,7 +148,7 @@ Run ContextViewer core unit tests directly inside the patched viewer folder (**2
 node --test meter-core.test.js meter-renderer.test.js meter-integration.test.js meter-v083-fixes.test.js meter-hotload.test.js meter-elv91-speed.test.js meter-v089-usage.test.js meter-v234-compat.test.js
 ```
 
-> Overwritten user files are backed up under `<STATE_DIR>/backups/skill-setup/`. Stopping the two CDP daemons and uninstalling Chuanban restores stock Antigravity UI on reload or restart without modifying `app.asar`.
+> Overwritten user files are backed up under `<STATE_DIR>/backups/skill-setup/`. Stopping Chuanban's daemon (plus `AntigravityPatchGuardian` if `--with-context-viewer` was enabled) and uninstalling Chuanban restores stock Antigravity UI on reload or restart without modifying `app.asar`.
 
 ---
 
@@ -155,19 +162,18 @@ antigravity-chuanban-context-suite/
 ├── README.md                            # Chinese documentation
 ├── README.en.md                         # English documentation (this file)
 ├── assets/
-│   ├── antigravity-patch-guardian.mjs   # Ultra-light pure CDP + loopback HTTP bridge daemon
-│   ├── preview-workbench-full.png       # Preview: full Claude-style workbench (redacted)
-│   ├── preview-titlebar.png             # Preview: historical titlebar reference
-│   ├── preview-context-panel.png        # Preview: streamlined conversation context popover
-│   ├── preview-tokens-panel.png         # Preview: historical tokens panel reference
-│   ├── theme-user-config.json           # Adapted Chuanban v5.5.3 user/config.json
-│   ├── theme-user-custom.css            # High-refresh GPU animation-offload user/custom.css
-│   └── theme-user-custom.js             # DSH bottom capsule formatter + z-index & WebContentsView sync
+│   ├── antigravity-patch-guardian.mjs   # Optional ultra-light pure CDP + loopback bridge daemon (--with-context-viewer)
+│   ├── preview-workbench-full.png       # Preview: Pure Chuanban v6.3.19 Claude-style workbench (redacted)
+│   ├── preview-bottom-pill.png          # Preview: fixed DSH bottom metrics capsule + native hover details card
+│   ├── preview-context-panel.png        # Preview: optional ultra-slim ContextViewer popover
+│   ├── theme-user-config.json           # Adapted Chuanban v6.3.19 user/config.json
+│   ├── theme-user-custom.css            # High-refresh GPU animation-offload CSS + holiday snow overlay fix
+│   └── theme-user-custom.js             # DSH bottom capsule (v6.3.2+ fixed) + workbench helpers + optional meter z-index
 ├── patches/
-│   └── context-viewer.patch             # Clean slim & zero-lag patch over upstream@1ec6f3d (v0.8.9)
+│   └── context-viewer.patch             # Optional ultra-slim & zero-lag patch over upstream@ab5a41b (v0.8.10)
 └── scripts/
-    ├── setup.mjs                        # Cross-platform idempotent installer
-    ├── verify.mjs                       # Static, daemon, /health, and live CDP verification script
+    ├── setup.mjs                        # Cross-platform idempotent installer (Pure Chuanban default, auto-retires legacy ContextViewer)
+    ├── verify.mjs                       # Mode-aware static, daemon, and live CDP verification script
     ├── go-mem-limit.mjs                 # Optional user-level GOMEMLIMIT soft cap helper (--status/--set/--unset)
     └── storage-maintenance.mjs          # Read-only storage audit & move-only lossless archiver (--status/--archive/--restore)
 ```
