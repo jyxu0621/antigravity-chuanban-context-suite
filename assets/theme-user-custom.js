@@ -1,26 +1,34 @@
 /**
- * user/custom.js — 船板 v6.0.2 + ContextViewer v0.8.10 协同扩展
- * 1. 底部输入框胶囊（DSH Harness 风格）：在 metricsMode="full" 时格式化船板原生 #ag-live-metrics-pill 为
- *    `入 <used>/<limit> (<pct>%) · 出 <out> · <tps> tok/s · 首字 <ttft>`（保留原生悬停详情卡）；
- *    若用户切至 v6.0.2 compact 圆环模式（ag-ctx-ring）则无损透传原生紧凑胶囊
- * 2. 右上角 ContextViewer (#ag-context-meter) 最高层叠与原生 WebContentsView 穿透避让
- *    （弹窗打开时提权至 z-index: 2147483500 并通知 wcvBrowser.setPortalOverlayOpen，关闭时无损恢复）
+ * user/custom.js — Antigravity Chuanban Plus 扩展脚本（纯事件驱动，零额外轮询）
+ * 1. 底部输入框 DSH 实时指标胶囊（适配船板 v6.0–v6.3.19+）：
+ *    在 metricsMode="full" 下格式化 #ag-live-metrics-pill 为
+ *    `入 <used>/<limit> (<pct>%) · 出 <out> · <tps> tok/s · 首字 <ttft>`，
+ *    保留船板原生彩色进度圆环 SVG 与完整悬停详情卡；compact 模式原样透传。
+ * 2. 工作台高频效率增强（纯 DOM API，零 innerHTML，不拦截船板右键事件）：
+ *    - Alt+↑ / Alt+↓ 对话轮次跳转（非编辑焦点生效）
+ *    - 已完成 >= 48 行长代码块手动折叠/展开（流式生成期自动跳过）
+ *    - CSS.highlights 零 DOM 篡改裸链接与本地路径高亮（Ctrl/Cmd+点击打开或复制）
+ *    - 船板原生右键菜单底部协同追加（@引用填入 / 裸链接操作 / 斜杠指令芯片 / 轮次导航）
  */
 
 (function () {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (window.location && window.location.protocol === 'plugin:') return;
 
-  // 防御性清理可能残留的旧版自定义顶栏元素
+  try {
+    if (typeof window.__agSuiteMetricsCleanup === 'function') {
+      window.__agSuiteMetricsCleanup();
+    }
+  } catch {}
+
   for (const staleId of ['ag-topbar-telemetry', 'ag-topbar-telemetry-popover', 'ag-topbar-telemetry-style']) {
     try {
-      const node = document.getElementById(staleId);
-      if (node) node.remove();
+      document.getElementById(staleId)?.remove();
     } catch {}
   }
 
   // =========================================================================
-  // 1. 底部胶囊 DSH Harness 风格格式化（纯事件驱动，零额外轮询，兼容船板 v6.0~v6.3.19+）
+  // 1. 底部胶囊 DSH 风格格式化（纯事件驱动，零额外轮询，适配船板 v6.0–v6.3.19+）
   // =========================================================================
   function parseTokValue(str) {
     if (!str) return null;
@@ -63,14 +71,14 @@
     let ctxLimit = null;
     let pct = null;
 
-    // 1) 兼容船板 v6.0~v6.2 旧格式：Ctx 182k/512k (36%)
+    // 1) 兼容船板 v6.0–v6.2 旧格式：Ctx 182k/512k (36%)
     const legacyCtx = plain.match(/\bCtx\s+([0-9.]+[kKmM]?)\s*\/\s*([0-9.]+[kKmM]?)\s*\((\d+)%\)/i);
     if (legacyCtx) {
       ctxUsed = legacyCtx[1];
       ctxLimit = legacyCtx[2];
       pct = Math.max(0, Math.min(100, parseInt(legacyCtx[3], 10) || 0));
     } else {
-      // 2) 适配船板 v6.3.2~v6.3.19+ 新格式：450/512k 或 450k/512k + tooltipHtml 中的 88%
+      // 2) 适配船板 v6.3.2–v6.3.19+ 新格式：450/512k 或 450k/512k + tooltipHtml 中的百分比
       const ratioMatch = plain.match(/(?:^|[\s·])(\d+(?:\.\d+)?[kKmM]?)\s*\/\s*(\d+(?:\.\d+)?[kKmM])(?=$|[\s·])/i);
       if (ratioMatch) {
         ctxUsed = ratioMatch[1];
@@ -79,7 +87,6 @@
         if (ttPct) {
           pct = Math.max(0, Math.min(100, parseInt(ttPct[1] || ttPct[2], 10) || 0));
         } else {
-          // 按比值回退估算（若 used 无单位而 limit 带 k/M，则继承同单位）
           const limitUnitMatch = ctxLimit.match(/[kKmM]$/);
           const usedForCalc = /[kKmM]$/.test(ctxUsed) || !limitUnitMatch ? ctxUsed : `${ctxUsed}${limitUnitMatch[0]}`;
           const uVal = parseTokValue(usedForCalc);
@@ -149,7 +156,7 @@
     const rawInline = String(payload.__agRawInlineHtml || payload.inlineHtml);
     const parsed = parseMetricsPayload(payload);
     if (!parsed) return payload;
-    // 兼容船板 compact 紧凑圆环模式（仅在 plain 无 Out 且无 Ctx 时无损透传原生紧凑胶囊）
+    // 兼容船板 compact 纯圆环模式：仅在 plain 无 Out 且无 Ctx 时原样透传
     if (parsed.ringSvg && !parsed.outTok && !/\bCtx\b/i.test(parsed.plain)) {
       return Object.assign({}, payload, {
         __agDshFormatted: DSH_FORMAT_VER,
@@ -201,369 +208,29 @@
 
   refreshExistingBottomPills();
 
-  // =========================================================================
-  // 2. ContextViewer (#ag-context-meter) 弹窗最高层叠与原生浏览器视图穿透避让
-  // =========================================================================
-  try {
-    if (typeof window.__agMeterPriorityCleanup === 'function') {
-      window.__agMeterPriorityCleanup();
-    }
-  } catch {}
-
-  const METER_ID = 'ag-context-meter';
-  const HIDDEN_POPUP_IDS = [
-    'panel',
-    'panel-tokens',
-    'panel-quota',
-    'overflow-menu',
-    'color-picker-popover',
-    'cli-launch-toast',
-    'global-restart-modal',
-    'account-remove-modal'
-  ];
-  const DISPLAY_POPUP_IDS = ['update-popover', 'valid-end-popover'];
-  const VISIBLE_ATTR_POPUP_IDS = ['context-tooltip'];
-  const ALL_POPUP_IDS = [
-    ...HIDDEN_POPUP_IDS,
-    ...DISPLAY_POPUP_IDS,
-    ...VISIBLE_ATTR_POPUP_IDS
-  ];
-
-  let disposed = false;
-  let boundMeter = null;
-  let shadowObserver = null;
-  let hostParentObserver = null;
-  let attachTimer = null;
-  let reconnectTimer = null;
-  let elevated = false;
-  let savedAncestors = [];
-  let savedMeterOpaqueClass = false;
-  let portalClaimed = false;
-  let unsubZOrder = null;
-  let reassertTimestamps = [];
-
-  function isElementVisiblePopup(el, id) {
-    if (!el || !el.isConnected) return false;
-    if (VISIBLE_ATTR_POPUP_IDS.includes(id)) {
-      return el.getAttribute('data-visible') === 'true';
-    }
-    if (DISPLAY_POPUP_IDS.includes(id)) {
-      if (el.hidden) return false;
-      const inlineDisplay = el.style.display;
-      return Boolean(inlineDisplay ? inlineDisplay !== 'none' : getComputedStyle(el).display !== 'none');
-    }
-    return !el.hasAttribute('hidden') && el.style.display !== 'none';
-  }
-
-  function isAnyPopupOpen(meter) {
-    const sr = meter?.shadowRoot;
-    if (!sr) return false;
-    for (const id of ALL_POPUP_IDS) {
-      if (isElementVisiblePopup(sr.getElementById(id), id)) return true;
-    }
-    return false;
-  }
-
-  function createsStackingContext(el, cs) {
-    if (el === boundMeter) return true;
-    if (cs.zIndex !== 'auto') return true;
-    if (cs.containerType && cs.containerType !== 'normal') return true;
-    if (cs.isolation && cs.isolation !== 'auto') return true;
-    if (cs.transform && cs.transform !== 'none') return true;
-    if (cs.filter && cs.filter !== 'none') return true;
-    if (cs.backdropFilter && cs.backdropFilter !== 'none') return true;
-    if (cs.opacity && cs.opacity !== '1') return true;
-    if (cs.perspective && cs.perspective !== 'none') return true;
-    if (cs.contain && cs.contain !== 'none' && cs.contain !== 'style') return true;
-    return false;
-  }
-
-  function restoreAncestors() {
-    for (let i = savedAncestors.length - 1; i >= 0; i--) {
-      const item = savedAncestors[i];
-      if (!item.el?.style) continue;
-      if (!item.posVal) {
-        item.el.style.removeProperty('position');
-      } else {
-        item.el.style.setProperty('position', item.posVal, item.posPri || '');
-      }
-      if (item.clearZOnRestore || !item.zVal) {
-        item.el.style.removeProperty('z-index');
-      } else {
-        item.el.style.setProperty('z-index', item.zVal, item.zPri || '');
-      }
-    }
-    savedAncestors = [];
-    if (boundMeter && !savedMeterOpaqueClass) {
-      boundMeter.classList.remove('browser-hole-opaque');
-    }
-    savedMeterOpaqueClass = false;
-  }
-
-  function elevateAncestors(meter) {
-    restoreAncestors();
-    const list = [];
-    let cur = meter;
-    let depth = 0;
-    while (cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement) {
-      const cs = getComputedStyle(cur);
-      if (createsStackingContext(cur, cs)) {
-        const inlineZ = cur.style.getPropertyValue('z-index');
-        const inlineZPri = cur.style.getPropertyPriority('z-index');
-        const isZ0Sheet = cur.classList?.contains('z-0') && inlineZ === '40';
-        list.push({
-          el: cur,
-          posVal: cur.style.getPropertyValue('position'),
-          posPri: cur.style.getPropertyPriority('position'),
-          zVal: inlineZ,
-          zPri: inlineZPri,
-          clearZOnRestore: cur === meter ? !inlineZ : isZ0Sheet
-        });
-        if (cs.position === 'static') {
-          cur.style.setProperty('position', 'relative', 'important');
-        }
-        cur.style.setProperty('z-index', String(2147483500 - depth * 10), 'important');
-        depth += 1;
-      }
-      cur = cur.parentElement;
-    }
-    savedAncestors = list;
-    savedMeterOpaqueClass = meter.classList.contains('browser-hole-opaque');
-    meter.classList.add('browser-hole-opaque');
-  }
-
-  function hasHostReactPortalOpen() {
-    return Boolean(
-      document.querySelector(
-        '[data-radix-portal] [role="dialog"], [data-radix-portal] [role="menu"], [data-radix-popper-content-wrapper]'
-      )
-    );
-  }
-
-  function syncNativeBrowserLayer(active) {
-    const wcv = window.electronNative?.wcvBrowser;
-    if (!wcv || typeof wcv.setPortalOverlayOpen !== 'function') return;
-
-    if (active) {
-      portalClaimed = true;
-      void Promise.resolve(wcv.setPortalOverlayOpen(true)).catch(() => {});
-      if (!unsubZOrder && typeof wcv.onZOrderChanged === 'function') {
-        try {
-          unsubZOrder = wcv.onZOrderChanged((payload) => {
-            if (disposed || !elevated || !payload || payload.zOrder !== 1) return;
-            const now = Date.now();
-            reassertTimestamps = reassertTimestamps.filter((ts) => now - ts < 1000);
-            if (reassertTimestamps.length >= 6) return;
-            reassertTimestamps.push(now);
-            queueMicrotask(() => {
-              if (!disposed && elevated) {
-                void Promise.resolve(wcv.setPortalOverlayOpen(true)).catch(() => {});
-              }
-            });
-          });
-        } catch {}
-      }
-      return;
-    }
-
-    if (unsubZOrder) {
-      try {
-        unsubZOrder();
-      } catch {}
-      unsubZOrder = null;
-    }
-    reassertTimestamps = [];
-    if (portalClaimed) {
-      portalClaimed = false;
-      if (!hasHostReactPortalOpen()) {
-        void Promise.resolve(wcv.setPortalOverlayOpen(false)).catch(() => {});
-      }
-    }
-  }
-
-  function syncPriority() {
-    if (disposed) return;
-    if (!boundMeter || !boundMeter.isConnected) {
-      if (elevated) {
-        elevated = false;
-        restoreAncestors();
-        syncNativeBrowserLayer(false);
-      }
-      return;
-    }
-    const shouldElevate = isAnyPopupOpen(boundMeter);
-    if (shouldElevate && elevated && boundMeter.style.getPropertyValue('z-index') !== '2147483500') {
-      elevateAncestors(boundMeter);
-      return;
-    }
-    if (shouldElevate === elevated) return;
-    elevated = shouldElevate;
-    if (shouldElevate) {
-      elevateAncestors(boundMeter);
-      syncNativeBrowserLayer(true);
-    } else {
-      restoreAncestors();
-      syncNativeBrowserLayer(false);
-    }
-  }
-
-  function detachMeter() {
-    if (hostParentObserver) {
-      try {
-        hostParentObserver.disconnect();
-      } catch {}
-      hostParentObserver = null;
-    }
-    if (shadowObserver) {
-      try {
-        shadowObserver.disconnect();
-      } catch {}
-      shadowObserver = null;
-    }
-    if (elevated) {
-      elevated = false;
-      restoreAncestors();
-      syncNativeBrowserLayer(false);
-    }
-    boundMeter = null;
-  }
-
-  function observeHostParent(meter) {
-    if (hostParentObserver) {
-      try {
-        hostParentObserver.disconnect();
-      } catch {}
-      hostParentObserver = null;
-    }
-    const parent = meter?.parentElement;
-    if (!parent) return;
-    const pObs = new MutationObserver(() => {
-      if (disposed) return;
-      if (!boundMeter || !boundMeter.isConnected || document.getElementById(METER_ID) !== boundMeter) {
-        ensureBound();
-      }
-    });
-    pObs.observe(parent, { childList: true });
-    hostParentObserver = pObs;
-  }
-
-  function bindMeter(meter) {
-    if (disposed || !meter || !meter.shadowRoot || meter === boundMeter) return false;
-    detachMeter();
-    boundMeter = meter;
-    observeHostParent(meter);
-    const obs = new MutationObserver(() => {
-      syncPriority();
-    });
-    for (const id of ALL_POPUP_IDS) {
-      const target = meter.shadowRoot.getElementById(id);
-      if (target) {
-        obs.observe(target, {
-          attributes: true,
-          attributeFilter: ['hidden', 'style', 'data-visible']
-        });
-      }
-    }
-    shadowObserver = obs;
-    syncPriority();
-    return true;
-  }
-
-  function scheduleBindAttempt(delayMs) {
-    if (disposed || attachTimer) return;
-    attachTimer = setTimeout(() => {
-      attachTimer = null;
-      if (disposed) return;
-      const meter = document.getElementById(METER_ID);
-      if (!bindMeter(meter)) {
-        scheduleBindAttempt(Math.min(Math.round(delayMs * 1.5), 2500));
-      }
-    }, delayMs);
-  }
-
-  function ensureBound() {
-    if (disposed) return;
-    const liveMeter = document.getElementById(METER_ID);
-    if (boundMeter && boundMeter.isConnected && boundMeter.shadowRoot && (!liveMeter || liveMeter === boundMeter)) {
-      return;
-    }
-    if (!bindMeter(liveMeter)) {
-      if (boundMeter && !boundMeter.isConnected) detachMeter();
-      scheduleBindAttempt(250);
-    }
-  }
-
-  function onDocInteraction(ev) {
-    if (disposed) return;
-    const target = ev?.target;
-    if (target && target.id === METER_ID) {
-      ensureBound();
-      queueMicrotask(syncPriority);
-    }
-  }
-
-  function cleanup() {
-    if (disposed) return;
-    disposed = true;
+  function cleanupMetrics() {
     if (origRenderMetrics && window.__ag_render_metrics === wrappedRenderMetrics) {
       window.__ag_render_metrics = origRenderMetrics;
     }
-    if (attachTimer) {
-      clearTimeout(attachTimer);
-      attachTimer = null;
-    }
-    if (reconnectTimer) {
-      clearInterval(reconnectTimer);
-      reconnectTimer = null;
-    }
-    document.removeEventListener('pointerdown', onDocInteraction, true);
-    document.removeEventListener('click', onDocInteraction, true);
-    detachMeter();
-    if (window.__agMeterPriorityCleanup === cleanup) {
-      delete window.__agMeterPriorityCleanup;
+    if (window.__agSuiteMetricsCleanup === cleanupMetrics) {
+      delete window.__agSuiteMetricsCleanup;
     }
   }
 
-  window.__agMeterPriorityCleanup = cleanup;
+  window.__agSuiteMetricsCleanup = cleanupMetrics;
   if (typeof ctx !== 'undefined' && typeof ctx?.onCleanup === 'function') {
-    ctx.onCleanup(cleanup);
+    ctx.onCleanup(cleanupMetrics);
   } else if (typeof boot !== 'undefined' && typeof boot?.onCleanup === 'function') {
-    boot.onCleanup(cleanup);
-  }
-
-  function hasContextViewerPresent() {
-    return Boolean(document.getElementById(METER_ID) || window.__AGContextMeterLive);
-  }
-
-  function startContextViewerKeepalive() {
-    if (disposed || reconnectTimer) return;
-    reconnectTimer = setInterval(() => {
-      if (disposed) return;
-      if (!hasContextViewerPresent()) {
-        clearInterval(reconnectTimer);
-        reconnectTimer = null;
-        return;
-      }
-      if (!boundMeter || !boundMeter.isConnected) ensureBound();
-    }, 15000);
-  }
-
-  document.addEventListener('pointerdown', onDocInteraction, true);
-  document.addEventListener('click', onDocInteraction, true);
-  if (hasContextViewerPresent()) {
-    ensureBound();
-    startContextViewerKeepalive();
+    boot.onCleanup(cleanupMetrics);
   }
 })();
 
 // =========================================================================
-// 3. 工作台高频效率增强 + 裸链接/路径高亮 + Omni 超大文件流式检视台
-//    （净室纯 DOM API · 零 innerHTML · 零轮询 · 与船板 v6.0.7 右键菜单无缝协同零冲突）
-//    3A. Alt+↑ / Alt+↓ 对话轮次跳转（非编辑焦点生效）
-//    3B. 长代码块（>= 48 行）手动折叠/展开（绝不自动截断，流式生成期自动避让）
-//    3C. CSS.highlights 零 DOM 篡改裸链接/裸本地路径高亮 + Ctrl/Cmd+点击直达
-//    3D. 船板右键菜单无缝协同增强（Omni 流式预览 / @引用 / 裸链接 / 紧凑斜杠指令栏）
-//    3E. Omni 超大文件流式检视台（206 Range 视频/音频/图片缩放/PDF/CSV表格/字体/分片文本）
+// 2. 工作台高频效率增强（纯 DOM API · 零 innerHTML · 零轮询）
+//    2A. Alt+↑ / Alt+↓ 对话轮次跳转（非编辑焦点生效）
+//    2B. 长代码块（>= 48 行）手动折叠/展开（流式生成期自动跳过）
+//    2C. CSS.highlights 零 DOM 篡改裸链接/本地路径高亮 + Ctrl/Cmd+点击打开或复制
+//    2D. 船板原生右键菜单底部协同追加（@引用 / 裸链接 / 斜杠指令芯片 / 轮次导航）
 // =========================================================================
 (function () {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -575,7 +242,6 @@
     }
   } catch {}
 
-  // 共存礼让：若检测到第三方工作台菜单/增强插件已接管，自动礼让跳过
   if (document.getElementById('ag-prism-overlay-portal') || document.querySelector('.ag-cs-ctx-menu')) {
     return;
   }
@@ -603,9 +269,6 @@
   let bodyMenuObserver = null;
   let lastRightClickCtx = null;
   let fallbackMenu = null;
-  let omniModal = null;
-  let omniPortalClaimed = false;
-  let omniLoadedFont = null;
   let toastEl = null;
 
   function markOwned(el) {
@@ -650,15 +313,6 @@
 
   function openExternalUrl(url) {
     if (!url || !/^https?:\/\//i.test(url)) return;
-    const live = window.__AGContextMeterLive;
-    if (live && live.port && live.token) {
-      void fetch(`http://127.0.0.1:${live.port}/open-external`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-AG-Context-Token': live.token },
-        body: JSON.stringify({ url })
-      }).catch(() => {});
-      return;
-    }
     try {
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch {}
@@ -695,14 +349,6 @@
       editable.dispatchEvent(new Event('input', { bubbles: true }));
     }
     if (toastMsg) showToast(toastMsg);
-  }
-
-  function formatBytes(bytes) {
-    if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   }
 
   function cleanTrailingPunct(token) {
@@ -776,7 +422,7 @@
     return null;
   }
 
-  // --- 3A. Alt+↑ / Alt+↓ 上下轮次跳转 ---
+  // --- 2A. Alt+↑ / Alt+↓ 上下轮次跳转 ---
   function getTurns() {
     const conv = document.querySelector(CONV_SEL);
     if (!conv) return [];
@@ -818,19 +464,18 @@
     return true;
   }
 
-  // --- 3B. 长代码块（>= 48 行）手动折叠 + 3C. CSS.highlights 裸链接/路径零 DOM 高亮 ---
+  // --- 2B. 长代码块折叠 + 2C. CSS.highlights 裸链接/路径高亮 ---
   function enhanceCodeBlocksAndBareLinks() {
     if (disposed) return;
     if (document.querySelector(STREAMING_SEL)) return;
     const conv = document.querySelector(CONV_SEL);
     if (!conv) return;
 
-    // 3B: 长代码块折叠
     const pres = conv.querySelectorAll('pre');
     for (let i = 0; i < pres.length; i++) {
       const pre = pres[i];
       if (!pre || !pre.parentElement || pre.dataset.agSuiteFoldInit === '1') continue;
-      if (pre.closest('.monaco-editor, .cm-editor, #ag-context-meter, #ag-suite-omni-modal')) continue;
+      if (pre.closest('.monaco-editor, .cm-editor')) continue;
       const text = pre.textContent || '';
       if (text.length < 400) continue;
       let lines = 1;
@@ -865,7 +510,6 @@
       pre.parentElement.insertBefore(bar, pre);
     }
 
-    // 3C: CSS.highlights 零 DOM 篡改裸链接/裸本地路径高亮
     if (typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight === 'function') {
       try {
         const ranges = [];
@@ -944,396 +588,7 @@
     scheduleScan();
   }
 
-  // --- 3E. Omni 超大文件流式检视台（纯 DOM API · 206 Range） ---
-  function closeOmniModal() {
-    if (omniLoadedFont) {
-      try { document.fonts.delete(omniLoadedFont); } catch {}
-      omniLoadedFont = null;
-    }
-    if (omniModal) {
-      try {
-        omniModal.querySelectorAll('video, audio').forEach((m) => {
-          try { m.pause(); m.removeAttribute('src'); m.load(); } catch {}
-        });
-        omniModal.remove();
-      } catch {}
-      omniModal = null;
-    }
-    if (omniPortalClaimed) {
-      omniPortalClaimed = false;
-      const wcv = window.electronNative?.wcvBrowser;
-      if (wcv && typeof wcv.setPortalOverlayOpen === 'function') {
-        void Promise.resolve(wcv.setPortalOverlayOpen(false)).catch(() => {});
-      }
-    }
-  }
-
-  function parseCsvRows(text, delim) {
-    const rows = [];
-    let row = [];
-    let cur = '';
-    let inQuotes = false;
-    for (let i = 0; i < text.length && rows.length < 300; i++) {
-      const ch = text[i];
-      if (inQuotes) {
-        if (ch === '"' && text[i + 1] === '"') {
-          cur += '"';
-          i += 1;
-        } else if (ch === '"') {
-          inQuotes = false;
-        } else {
-          cur += ch;
-        }
-      } else if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === delim) {
-        row.push(cur);
-        cur = '';
-      } else if (ch === '\r') {
-        continue;
-      } else if (ch === '\n') {
-        row.push(cur);
-        if (row.some((c) => c.length > 0)) rows.push(row);
-        row = [];
-        cur = '';
-      } else {
-        cur += ch;
-      }
-    }
-    if (cur.length > 0 || row.length > 0) {
-      row.push(cur);
-      rows.push(row);
-    }
-    return rows;
-  }
-
-  async function renderOmniBody(bodyEl, meta) {
-    bodyEl.replaceChildren();
-
-    if (meta.kind === 'video') {
-      const wrap = markOwned(document.createElement('div'));
-      wrap.className = 'ag-suite-omni-media-wrap';
-      const video = markOwned(document.createElement('video'));
-      video.className = 'ag-suite-omni-video';
-      video.controls = true;
-      video.preload = 'metadata';
-      video.src = meta.streamUrl;
-
-      const rateBar = markOwned(document.createElement('div'));
-      rateBar.className = 'ag-suite-omni-subbar';
-      for (const r of [0.5, 1, 1.5, 2]) {
-        const b = markOwned(document.createElement('button'));
-        b.type = 'button';
-        b.className = 'ag-suite-omni-chip' + (r === 1 ? ' is-active' : '');
-        b.textContent = `${r}x`;
-        b.addEventListener('click', () => {
-          video.playbackRate = r;
-          rateBar.querySelectorAll('.ag-suite-omni-chip').forEach((n) => n.classList.toggle('is-active', n === b));
-        });
-        rateBar.appendChild(b);
-      }
-      wrap.appendChild(video);
-      wrap.appendChild(rateBar);
-      bodyEl.appendChild(wrap);
-      return;
-    }
-
-    if (meta.kind === 'audio') {
-      const wrap = markOwned(document.createElement('div'));
-      wrap.className = 'ag-suite-omni-media-wrap';
-      const audio = markOwned(document.createElement('audio'));
-      audio.className = 'ag-suite-omni-audio';
-      audio.controls = true;
-      audio.preload = 'metadata';
-      audio.src = meta.streamUrl;
-      wrap.appendChild(audio);
-      bodyEl.appendChild(wrap);
-      return;
-    }
-
-    if (meta.kind === 'image') {
-      let scale = 1;
-      const stage = markOwned(document.createElement('div'));
-      stage.className = 'ag-suite-omni-img-stage';
-      const img = markOwned(document.createElement('img'));
-      img.className = 'ag-suite-omni-img';
-      img.alt = meta.name;
-      img.src = meta.streamUrl;
-
-      const zoomBar = markOwned(document.createElement('div'));
-      zoomBar.className = 'ag-suite-omni-subbar';
-      const zoomLabel = markOwned(document.createElement('span'));
-      zoomLabel.textContent = '100%';
-      const applyScale = (next) => {
-        scale = Math.max(0.25, Math.min(4, Math.round(next * 100) / 100));
-        img.style.transform = `scale(${scale})`;
-        zoomLabel.textContent = `${Math.round(scale * 100)}%`;
-      };
-      for (const [lbl, fn] of [
-        ['-', () => applyScale(scale - 0.25)],
-        ['1:1', () => applyScale(1)],
-        ['+', () => applyScale(scale + 0.25)]
-      ]) {
-        const b = markOwned(document.createElement('button'));
-        b.type = 'button';
-        b.className = 'ag-suite-omni-chip';
-        b.textContent = lbl;
-        b.addEventListener('click', fn);
-        zoomBar.appendChild(b);
-      }
-      zoomBar.appendChild(zoomLabel);
-      stage.addEventListener(
-        'wheel',
-        (ev) => {
-          if (!ev.ctrlKey) return;
-          ev.preventDefault();
-          applyScale(scale + (ev.deltaY < 0 ? 0.15 : -0.15));
-        },
-        { passive: false }
-      );
-      stage.appendChild(img);
-      bodyEl.appendChild(stage);
-      bodyEl.appendChild(zoomBar);
-      return;
-    }
-
-    if (meta.kind === 'pdf' || meta.kind === 'html') {
-      const iframe = markOwned(document.createElement('iframe'));
-      iframe.className = 'ag-suite-omni-frame';
-      if (meta.kind === 'html') iframe.setAttribute('sandbox', '');
-      iframe.src = meta.streamUrl;
-      bodyEl.appendChild(iframe);
-      return;
-    }
-
-    if (meta.kind === 'font') {
-      const family = `AgSuiteOmniFont_${Date.now()}`;
-      const wrap = markOwned(document.createElement('div'));
-      wrap.className = 'ag-suite-omni-font-wrap';
-      const status = markOwned(document.createElement('div'));
-      status.textContent = '正在加载字体样张...';
-      wrap.appendChild(status);
-      bodyEl.appendChild(wrap);
-      try {
-        const ff = new FontFace(family, `url(${meta.streamUrl})`);
-        await ff.load();
-        document.fonts.add(ff);
-        omniLoadedFont = ff;
-        wrap.replaceChildren();
-        for (const sz of [14, 18, 26, 36]) {
-          const sample = markOwned(document.createElement('div'));
-          sample.className = 'ag-suite-omni-font-sample';
-          sample.style.fontFamily = `"${family}", sans-serif`;
-          sample.style.fontSize = `${sz}px`;
-          sample.textContent = `${sz}px · 永和九年岁在癸丑 The quick brown fox jumps over 0123456789 != =>`;
-          wrap.appendChild(sample);
-        }
-      } catch (err) {
-        status.textContent = `字体加载失败: ${err?.message || err}`;
-      }
-      return;
-    }
-
-    // table (CSV/TSV/JSONL) 或超大文本：基于 HTTP 206 Range 分片读取，绝不卡死主线程
-    const CHUNK = 262144; // 256 KB
-    if (meta.kind === 'table') {
-      const resp = await fetch(meta.streamUrl, { headers: { Range: `bytes=0-${CHUNK - 1}` } });
-      const raw = await resp.text();
-      let rows = [];
-      if (meta.ext === '.jsonl' || meta.ext === '.ndjson') {
-        const objs = raw
-          .split(/\r?\n/)
-          .filter((l) => l.trim())
-          .slice(0, 200)
-          .map((l) => {
-            try { return JSON.parse(l); } catch { return { raw: l }; }
-          });
-        const cols = Array.from(new Set(objs.flatMap((o) => (o && typeof o === 'object' ? Object.keys(o) : ['value'])))).slice(0, 24);
-        rows.push(cols);
-        for (const o of objs) {
-          rows.push(cols.map((k) => {
-            const v = o && typeof o === 'object' ? o[k] : o;
-            return v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-          }));
-        }
-      } else {
-        rows = parseCsvRows(raw, meta.ext === '.tsv' ? '\t' : ',');
-      }
-
-      const filterInput = markOwned(document.createElement('input'));
-      filterInput.type = 'search';
-      filterInput.className = 'ag-suite-omni-search';
-      filterInput.placeholder = `筛选前 ${Math.max(0, rows.length - 1)} 行（已流式读取前 ${formatBytes(Math.min(meta.size, CHUNK))}）...`;
-
-      const tableWrap = markOwned(document.createElement('div'));
-      tableWrap.className = 'ag-suite-omni-table-wrap';
-      const table = markOwned(document.createElement('table'));
-      table.className = 'ag-suite-omni-table';
-      const thead = markOwned(document.createElement('thead'));
-      const tbody = markOwned(document.createElement('tbody'));
-
-      const headers = rows[0] || [];
-      const htr = markOwned(document.createElement('tr'));
-      for (const h of headers) {
-        const th = markOwned(document.createElement('th'));
-        th.textContent = h;
-        htr.appendChild(th);
-      }
-      thead.appendChild(htr);
-
-      const dataRows = rows.slice(1);
-      const renderRows = (q) => {
-        tbody.replaceChildren();
-        const needle = String(q || '').trim().toLowerCase();
-        for (const r of dataRows) {
-          if (needle && !r.some((c) => String(c).toLowerCase().includes(needle))) continue;
-          const tr = markOwned(document.createElement('tr'));
-          for (let ci = 0; ci < headers.length; ci++) {
-            const td = markOwned(document.createElement('td'));
-            td.textContent = r[ci] ?? '';
-            tr.appendChild(td);
-          }
-          tbody.appendChild(tr);
-        }
-      };
-      renderRows('');
-      filterInput.addEventListener('input', () => renderRows(filterInput.value));
-      table.appendChild(thead);
-      table.appendChild(tbody);
-      tableWrap.appendChild(table);
-      bodyEl.appendChild(filterInput);
-      bodyEl.appendChild(tableWrap);
-      return;
-    }
-
-    // 超大纯文本 / 代码 / 日志分片阅读器
-    let loadedBytes = 0;
-    const pre = markOwned(document.createElement('pre'));
-    pre.className = 'ag-suite-omni-text';
-    const foot = markOwned(document.createElement('div'));
-    foot.className = 'ag-suite-omni-subbar';
-    const progressLbl = markOwned(document.createElement('span'));
-    const loadMoreBtn = markOwned(document.createElement('button'));
-    loadMoreBtn.type = 'button';
-    loadMoreBtn.className = 'ag-suite-omni-chip';
-    loadMoreBtn.textContent = '加载下一片 (+256 KB)';
-
-    const loadNextChunk = async () => {
-      if (loadedBytes >= meta.size) return;
-      const end = Math.min(meta.size - 1, loadedBytes + CHUNK - 1);
-      const resp = await fetch(meta.streamUrl, { headers: { Range: `bytes=${loadedBytes}-${end}` } });
-      const text = await resp.text();
-      pre.appendChild(document.createTextNode(text));
-      loadedBytes = end + 1;
-      progressLbl.textContent = `已加载 ${formatBytes(loadedBytes)} / ${formatBytes(meta.size)}`;
-      loadMoreBtn.hidden = loadedBytes >= meta.size;
-    };
-
-    loadMoreBtn.addEventListener('click', () => { void loadNextChunk(); });
-    foot.appendChild(progressLbl);
-    foot.appendChild(loadMoreBtn);
-    bodyEl.appendChild(pre);
-    bodyEl.appendChild(foot);
-    await loadNextChunk();
-  }
-
-  async function openOmniViewer(rawPath) {
-    const live = window.__AGContextMeterLive;
-    if (!live || !live.port || !live.token) {
-      showToast('本地流式网关未就绪');
-      return;
-    }
-    let meta;
-    try {
-      const resp = await fetch(`http://127.0.0.1:${live.port}/omni-stat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-AG-Context-Token': live.token },
-        body: JSON.stringify({ path: rawPath })
-      });
-      meta = await resp.json();
-    } catch (err) {
-      showToast(`Omni 网关请求失败: ${err?.message || err}`);
-      return;
-    }
-    if (!meta || !meta.ok) {
-      showToast(meta?.error || '无法预览该文件');
-      return;
-    }
-
-    closeOmniModal();
-    const wcv = window.electronNative?.wcvBrowser;
-    if (wcv && typeof wcv.setPortalOverlayOpen === 'function') {
-      omniPortalClaimed = true;
-      void Promise.resolve(wcv.setPortalOverlayOpen(true)).catch(() => {});
-    }
-
-    const backdrop = markOwned(document.createElement('div'));
-    backdrop.id = 'ag-suite-omni-modal';
-    backdrop.className = 'ag-suite-omni-backdrop browser-hole-opaque';
-    backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) closeOmniModal();
-    });
-
-    const dialog = markOwned(document.createElement('div'));
-    dialog.className = 'ag-suite-omni-dialog';
-    dialog.setAttribute('role', 'dialog');
-
-    const head = markOwned(document.createElement('div'));
-    head.className = 'ag-suite-omni-head';
-
-    const titleWrap = markOwned(document.createElement('div'));
-    titleWrap.className = 'ag-suite-omni-title-wrap';
-    const titleEl = markOwned(document.createElement('span'));
-    titleEl.className = 'ag-suite-omni-title';
-    titleEl.textContent = meta.name;
-    const badgeEl = markOwned(document.createElement('span'));
-    badgeEl.className = 'ag-suite-omni-badge';
-    badgeEl.textContent = `${meta.kind.toUpperCase()} · ${formatBytes(meta.size)}`;
-    titleWrap.appendChild(titleEl);
-    titleWrap.appendChild(badgeEl);
-
-    const actions = markOwned(document.createElement('div'));
-    actions.className = 'ag-suite-omni-actions';
-    const copyBtn = markOwned(document.createElement('button'));
-    copyBtn.type = 'button';
-    copyBtn.className = 'ag-suite-omni-chip';
-    copyBtn.textContent = '复制路径';
-    copyBtn.addEventListener('click', () => copyToClipboard(meta.realPath));
-
-    const refBtn = markOwned(document.createElement('button'));
-    refBtn.type = 'button';
-    refBtn.className = 'ag-suite-omni-chip';
-    refBtn.textContent = '@引用';
-    refBtn.addEventListener('click', () => {
-      closeOmniModal();
-      fillComposerText(`@${meta.realPath}`, '已填入 @引用');
-    });
-
-    const closeBtn = markOwned(document.createElement('button'));
-    closeBtn.type = 'button';
-    closeBtn.className = 'ag-suite-omni-chip';
-    closeBtn.textContent = '关闭 (Esc)';
-    closeBtn.addEventListener('click', closeOmniModal);
-
-    actions.appendChild(copyBtn);
-    actions.appendChild(refBtn);
-    actions.appendChild(closeBtn);
-    head.appendChild(titleWrap);
-    head.appendChild(actions);
-
-    const bodyEl = markOwned(document.createElement('div'));
-    bodyEl.className = 'ag-suite-omni-body';
-
-    dialog.appendChild(head);
-    dialog.appendChild(bodyEl);
-    backdrop.appendChild(dialog);
-    document.body.appendChild(backdrop);
-    omniModal = backdrop;
-
-    await renderOmniBody(bodyEl, meta);
-  }
-
-  // --- 3D. 与船板 v6.0.7 右键菜单无缝协同增强 + 兜底轻量菜单 ---
+  // --- 2D. 船板原生右键菜单协同增强 ---
   function closeFallbackMenu() {
     if (fallbackMenu) {
       try { fallbackMenu.remove(); } catch {}
@@ -1342,7 +597,10 @@
   }
 
   function dismissChuanbanMenu() {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    try {
+      const m = document.getElementById(CHUANBAN_MENU_ID);
+      if (m) m.remove();
+    } catch {}
     closeFallbackMenu();
   }
 
@@ -1350,10 +608,10 @@
     const btn = markOwned(document.createElement('button'));
     btn.type = 'button';
     btn.className = 'ag-suite-ctx-item';
-    const l = markOwned(document.createElement('span'));
-    l.className = 'ag-suite-ctx-lbl';
-    l.textContent = label;
-    btn.appendChild(l);
+    const lbl = markOwned(document.createElement('span'));
+    lbl.className = 'ag-suite-ctx-lbl';
+    lbl.textContent = label;
+    btn.appendChild(lbl);
     if (hint) {
       const h = markOwned(document.createElement('span'));
       h.className = 'ag-suite-ctx-hint';
@@ -1370,11 +628,6 @@
     return btn;
   }
 
-  function isOmniGatewayAvailable() {
-    const live = window.__AGContextMeterLive;
-    return Boolean(live && live.port && live.token);
-  }
-
   function buildExtensionFragment(ctxInfo) {
     const frag = document.createDocumentFragment();
     let hasItems = false;
@@ -1388,13 +641,6 @@
     if (ctxInfo.filePath) {
       addSep();
       hasItems = true;
-      if (isOmniGatewayAvailable()) {
-        frag.appendChild(
-          makeMenuButton('⚡ Omni 流式预览', '', () => {
-            void openOmniViewer(ctxInfo.filePath);
-          })
-        );
-      }
       frag.appendChild(
         makeMenuButton('📎 作为 @引用 填入', '', () => {
           fillComposerText(`@${ctxInfo.filePath}`, '已填入 @引用');
@@ -1468,7 +714,7 @@
 
   function computeRightClickCtx(target, clientX, clientY) {
     if (!target || target.nodeType !== 1) return null;
-    if (target.closest(`#${CHUANBAN_MENU_ID}, #ag-context-meter, #ag-suite-omni-modal`)) return null;
+    if (target.closest(`#${CHUANBAN_MENU_ID}`)) return null;
     const inConv = Boolean(target.closest(CONV_SEL));
     const isEditable = isEditableTarget(target);
     const hasSelection = String(window.getSelection ? window.getSelection().toString() : '').trim().length > 0;
@@ -1498,7 +744,6 @@
     let ctxInfo =
       lastRightClickCtx && Date.now() - lastRightClickCtx.ts < 800 ? lastRightClickCtx : null;
     if (!ctxInfo) {
-      // 兼容键盘菜单键或合成 contextmenu：根据菜单左上角坐标反查底层命中元素
       const r = chuanbanMenu.getBoundingClientRect();
       const px = Math.max(4, Math.min(window.innerWidth - 4, Math.round(r.left)));
       const py = Math.max(4, Math.min(window.innerHeight - 4, Math.round(r.top)));
@@ -1532,7 +777,6 @@
     const target = ev.target && ev.target.nodeType === 1 ? ev.target : ev.target?.parentElement;
     const ctxInfo = computeRightClickCtx(target, ev.clientX, ev.clientY);
     if (ctxInfo) lastRightClickCtx = ctxInfo;
-    // 仅当船板原生菜单未启用且命中裸路径/裸链接时，弹出轻量兜底菜单
     if (!window.__ag_core_context_menu_active && ctxInfo && (ctxInfo.filePath || ctxInfo.bareUrl)) {
       ev.preventDefault();
       const frag = buildExtensionFragment(ctxInfo);
@@ -1564,7 +808,6 @@
         }
       }
     });
-    // 仅观察 body 直接子节点（非 subtree），极低开销
     bodyMenuObserver.observe(document.body, { childList: true });
   }
 
@@ -1580,26 +823,15 @@
     if (token.kind === 'url') {
       openExternalUrl(token.value);
     } else if (token.kind === 'file') {
-      if (isOmniGatewayAvailable()) {
-        void openOmniViewer(token.value);
-      } else {
-        copyToClipboard(token.value);
-      }
+      copyToClipboard(token.value);
     }
   }
 
   function onKeyDown(ev) {
     if (disposed) return;
-    if (ev.key === 'Escape') {
-      if (omniModal) {
-        ev.preventDefault();
-        closeOmniModal();
-        return;
-      }
-      if (fallbackMenu) {
-        closeFallbackMenu();
-        return;
-      }
+    if (ev.key === 'Escape' && fallbackMenu) {
+      closeFallbackMenu();
+      return;
     }
     if (!ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
     if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
@@ -1626,7 +858,6 @@
     if (disposed) return;
     disposed = true;
     closeFallbackMenu();
-    closeOmniModal();
     if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
     if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
     if (convObserver) {
@@ -1656,13 +887,9 @@
     if (window.__agSuiteWorkbenchCleanup === cleanupWorkbench) {
       delete window.__agSuiteWorkbenchCleanup;
     }
-    if (window.__agSuiteOpenOmni === openOmniViewer) {
-      delete window.__agSuiteOpenOmni;
-    }
   }
 
   window.__agSuiteWorkbenchCleanup = cleanupWorkbench;
-  window.__agSuiteOpenOmni = openOmniViewer;
   if (typeof ctx !== 'undefined' && typeof ctx?.onCleanup === 'function') {
     ctx.onCleanup(cleanupWorkbench);
   } else if (typeof boot !== 'undefined' && typeof boot?.onCleanup === 'function') {
