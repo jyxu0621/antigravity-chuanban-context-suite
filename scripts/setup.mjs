@@ -388,6 +388,10 @@ function mergeChuanbanUserConfig(srcCfgPath, dstCfgPath, preExisting = null) {
       existing && (existing.installedLocale === 'en' || existing.installedLocale === 'zh-CN')
         ? existing.installedLocale
         : templateCfg.installedLocale,
+    tokenIconStyle:
+      existing && (existing.tokenIconStyle === 'monochrome' || existing.tokenIconStyle === 'color')
+        ? existing.tokenIconStyle
+        : templateCfg.tokenIconStyle,
     metricsMode:
       existing && (existing.metricsMode === 'full' || existing.metricsMode === 'compact')
         ? existing.metricsMode
@@ -400,7 +404,12 @@ function mergeChuanbanUserConfig(srcCfgPath, dstCfgPath, preExisting = null) {
     ),
     modules: {
       ...(existing?.modules && typeof existing.modules === 'object' ? existing.modules : {}),
-      ...(templateCfg.modules || {})
+      ...(templateCfg.modules || {}),
+      // Preserve explicit user toggles for v6.3.x optional UI controls across upgrades
+      ...(typeof existing?.modules?.quotaBar === 'boolean' ? { quotaBar: existing.modules.quotaBar } : {}),
+      ...(typeof existing?.modules?.metricsOfficialBtn === 'boolean'
+        ? { metricsOfficialBtn: existing.modules.metricsOfficialBtn }
+        : {})
     }
   };
   return Buffer.from(`${JSON.stringify(merged, null, 2)}\n`, 'utf8');
@@ -580,6 +589,7 @@ function registerWindowsLogonVbsTask(taskName, vbsPath, regRunName, { repeatInte
     );
   }
 
+  const instancesPolicy = repeatInterval ? 'IgnoreNew' : 'Parallel';
   const taskXml = [
     '\uFEFF<?xml version="1.0" encoding="UTF-16"?>',
     '<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">',
@@ -596,7 +606,7 @@ function registerWindowsLogonVbsTask(taskName, vbsPath, regRunName, { repeatInte
     '    </Principal>',
     '  </Principals>',
     '  <Settings>',
-    '    <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>',
+    `    <MultipleInstancesPolicy>${instancesPolicy}</MultipleInstancesPolicy>`,
     '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>',
     '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>',
     '    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>',
@@ -758,7 +768,7 @@ function waitForLiveGuardianPid(stateDir, maxWaitMs = 4500) {
 }
 
 function deployGuardianAndAutostart(stateDir, backupDir) {
-  console.log('[4/5] Deploying ContextMeter v0.8.10 (slim) + Chuanban v6.2.2 (Antigravity 2.38.0+) CDP daemon & OS autostart...');
+  console.log('[4/5] Deploying ContextMeter v0.8.10 (slim) + Chuanban v6.3.19 (Antigravity 2.42.0+) CDP daemon & OS autostart...');
   const scriptsDir = path.join(os.homedir(), '.gemini', 'antigravity', 'scripts');
   fs.mkdirSync(scriptsDir, { recursive: true });
 

@@ -251,7 +251,7 @@ async function inspectLiveCdp() {
       (t) =>
         t?.type === 'page' &&
         t.webSocketDebuggerUrl &&
-        /^https:\/\/(?:127\.0\.0\.1|localhost):\d+\//i.test(String(t.url || '')) &&
+        /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\//i.test(String(t.url || '')) &&
         !String(t.title || '').includes('Launchpad')
     );
     if (!workbench) continue;
@@ -496,7 +496,7 @@ async function main() {
     ) &&
     superTtcOk &&
     daemons.themeDaemonPids.length > 0 &&
-    daemons.patchGuardianPids.length > 0 &&
+    daemons.patchGuardianPids.length === 1 &&
     Boolean(guardianHealth.ok && guardianHealth.bannedRoutesZero);
 
   const deletedOk = Boolean(
@@ -529,6 +529,11 @@ async function main() {
     );
 
   const remediations = [];
+  if (daemons.patchGuardianPids.length > 1) {
+    remediations.push(
+      `Duplicate AntigravityPatchGuardian processes detected (${daemons.patchGuardianPids.join(', ')}); re-run \`node scripts/setup.mjs\` to stop stale guardians and keep a single instance.`
+    );
+  }
   if (!chineseDisabledInDiskAndRuntime) {
     remediations.push(
       'ContextViewer chinese module is still active or language is not "en"; re-run `node scripts/setup.mjs` to set modules.chinese.enabled=false and modules.chinese.language="en" and restart AntigravityPatchGuardian.'

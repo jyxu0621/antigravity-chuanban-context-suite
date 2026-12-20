@@ -103,6 +103,7 @@ const {
 
 const STATE_DIR = getStateDir();
 const PID_FILE = path.join(STATE_DIR, 'patch-guardian.pid');
+const STARTUP_LOCK_FILE = path.join(STATE_DIR, 'patch-guardian.startup.lock');
 const LOG_FILE = path.join(STATE_DIR, 'patch-guardian.log');
 const LIVE_SESSION_FILE = path.join(STATE_DIR, '.live-session.json');
 
@@ -234,6 +235,62 @@ async function isHealthyDaemonRunningForEnsure() {
   return false;
 }
 
+function isPidRunningQuick(pid) {
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return Boolean(err && err.code === 'EPERM');
+  }
+}
+
+function acquireStartupMutex(maxWaitMs = 4000) {
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    try {
+      const fd = fs.openSync(STARTUP_LOCK_FILE, 'wx');
+      try {
+        fs.writeSync(fd, `${process.pid}\n${Date.now()}\n`);
+      } finally {
+        fs.closeSync(fd);
+      }
+      return true;
+    } catch (err) {
+      if (!err || err.code !== 'EEXIST') return false;
+      try {
+        const st = fs.statSync(STARTUP_LOCK_FILE, { throwIfNoEntry: false });
+        if (st) {
+          const lockPid = Number.parseInt(readTextSafe(STARTUP_LOCK_FILE, '').split(/\r?\n/)[0] || '', 10);
+          const stale = Date.now() - st.mtimeMs > 15_000 || (Number.isInteger(lockPid) && lockPid > 0 && !isPidRunningQuick(lockPid));
+          if (stale) {
+            try { fs.unlinkSync(STARTUP_LOCK_FILE); } catch {}
+            continue;
+          }
+        }
+      } catch {}
+      sleepSync(120);
+    }
+  }
+  return false;
+}
+
+function releaseStartupMutex() {
+  try {
+    const lockPid = Number.parseInt(readTextSafe(STARTUP_LOCK_FILE, '').split(/\r?\n/)[0] || '', 10);
+    if (!Number.isInteger(lockPid) || lockPid === process.pid) {
+      fs.unlinkSync(STARTUP_LOCK_FILE);
+    }
+  } catch {}
+}
+
+function hasLostPidOwnership() {
+  if (RUN_ONCE) return false;
+  const ownerPid = Number.parseInt(readTextSafe(PID_FILE, '').trim(), 10);
+  if (!Number.isInteger(ownerPid) || ownerPid <= 0 || ownerPid === process.pid) return false;
+  return isPidRunningQuick(ownerPid);
+}
+
 function acquireSingleInstanceLock() {
   if (RUN_ONCE) return;
   const oldPid = Number.parseInt(readTextSafe(PID_FILE).trim(), 10);
@@ -349,7 +406,7 @@ function fetchTargets(port) {
 function isTargetAppPage(target) {
   if (!target || target.type !== 'page' || !target.webSocketDebuggerUrl) return false;
   const url = String(target.url || '');
-  if (!/^https:\/\/(?:127\.0\.0\.1|localhost):\d+\//i.test(url)) return false;
+  if (!/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\//i.test(url)) return false;
   if (String(target.title || '').includes('Launchpad')) return false;
   return true;
 }
@@ -1381,7 +1438,7 @@ ${zhRuntimeCode}
 
   cachedInjectScript = `(function(){
   try {
-    if (location.protocol !== 'https:' || (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost')) return;
+    if ((location.protocol !== 'https:' && location.protocol !== 'http:') || (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost')) return;
     if (!(${HOST_FP_CHECK_EXPR})) return;
     var SIG = ${JSON.stringify(cachedBundleSig)};
     window.__AGContextMeterBuildSig = SIG;
@@ -1541,7 +1598,7 @@ function attachTarget(target, endpoint) {
               if (msg.params?.frame?.url) {
                 try {
                   const navOrigin = new URL(msg.params.frame.url).origin;
-                  if (/^https:\/\/(?:127\.0\.0\.1|localhost):\d+$/i.test(navOrigin)) {
+                  if (/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+$/i.test(navOrigin)) {
                     activePageOrigins.set(navOrigin, { url: msg.params.frame.url, updatedAt: Date.now() });
                     lastPrimaryOrigin = navOrigin;
                     writeLiveSessionStamp();
@@ -1589,6 +1646,15 @@ function attachTarget(target, endpoint) {
 
 async function sync() {
   if (isSyncing) return;
+  if (hasLostPidOwnership()) {
+    const ownerPid = readTextSafe(PID_FILE, '').trim();
+    appendLog('WARN', `Yielding orphan PatchGuardian (self=${process.pid}, activeOwner=${ownerPid}); exiting cleanly.`);
+    for (const [, entry] of attachedTargets.entries()) {
+      try { entry.ws.close(); } catch {}
+    }
+    try { liveServer?.close(); } catch {}
+    process.exit(0);
+  }
   isSyncing = true;
   syncTickCount = (syncTickCount + 1) % 6000;
   try {
@@ -1722,20 +1788,29 @@ async function main() {
     appendLog('ERROR', `Missing meter-renderer.js at ${WATCHED_FILES.meterRenderer}`);
     process.exit(1);
   }
-  if (ENSURE_MODE && !RUN_ONCE) {
-    if (await isHealthyDaemonRunningForEnsure()) {
-      process.exit(0);
+  const holdingStartupLock = !RUN_ONCE && acquireStartupMutex(4500);
+  try {
+    if (ENSURE_MODE && !RUN_ONCE) {
+      if (!holdingStartupLock) {
+        // Another instance is actively starting right now; skip redundant spawn
+        process.exit(0);
+      }
+      if (await isHealthyDaemonRunningForEnsure()) {
+        process.exit(0);
+      }
     }
+    acquireSingleInstanceLock();
+    await startLiveBridgeServer();
+    refreshSettingsSnapshot();
+    rebuildBundleIfNeeded();
+    daemonReady = true;
+    appendLog(
+      'INFO',
+      `Antigravity Context CDP Daemon started (pid=${process.pid}, mode=${RUN_ONCE ? 'once' : 'daemon'}, livePort=${livePort}, sig=${cachedBundleSig})`
+    );
+  } finally {
+    if (holdingStartupLock) releaseStartupMutex();
   }
-  acquireSingleInstanceLock();
-  await startLiveBridgeServer();
-  refreshSettingsSnapshot();
-  rebuildBundleIfNeeded();
-  daemonReady = true;
-  appendLog(
-    'INFO',
-    `Antigravity Context CDP Daemon started (pid=${process.pid}, mode=${RUN_ONCE ? 'once' : 'daemon'}, livePort=${livePort}, sig=${cachedBundleSig})`
-  );
 
   await sync();
   if (RUN_ONCE) {

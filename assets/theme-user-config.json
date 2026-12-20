@@ -4,16 +4,21 @@
   "preset": "morandi",
   "darkPreset": "onyx",
   "installedLocale": "zh-CN",
+  "tokenIconStyle": "monochrome",
   "metricsMode": "full",
   "contextLimit": 256000,
   "allowedOrigins": [
+    "http://127.0.0.1",
     "https://127.0.0.1",
+    "http://localhost",
     "https://localhost",
     "vscode-file://"
   ],
   "modules": {
     "i18n": true,
     "metrics": true,
+    "metricsOfficialBtn": true,
+    "quotaBar": false,
     "tokenAnalytics": true,
     "perfShield": true,
     "composerWaxSeal": true,

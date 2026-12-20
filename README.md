@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md)
 
-**仿Claude风格的antigravity反重力美化插件**：面向 Google Antigravity 2.x（已实测适配最新 **`2.38.0+`**），将 **船板暖纸主题 `v6.2.2`**（3 层 SSoT 桥接引擎 + CSS 瘦身 `-68.5%`、原生零 CDP 侧栏插件 `Token 统计` 与官方主题插件、`2,392` 词条单一汉化引擎并排除 Diff `.code-line`、7 槽位皮肤含 `meadow` 草墨石砚 / `forest-night` 幽林深色、Follow System 跟随系统亮暗、原生紧凑右键菜单、`perfShield` 性能护盾、M1+M2 自动接管、R2/GitHub 镜像自动下载字体、底部 DSH 实时胶囊、高刷屏 GPU 动画减负 CSS + **Antigravity `2.38.0` 冬季飘雪叠加层透明兼容修复** + Omni HTTP 206 流式检视台 & 裸链接高亮）与 **极限精简零卡顿版 ContextViewer `v0.8.10`**（顶栏仅保留上下文进度环 + 输出速度纯 SVG 沙漏胶囊，彻底根除后台卡顿与内存飙升）通过纯 CDP + 超轻本地回环 HTTP 守护进程融合运行，**零修改官方 `app.asar`**，重启、重载窗口或客户端升级后自动重新生效。
+**仿Claude风格的antigravity反重力美化插件**：面向 Google Antigravity 2.x（已实测适配最新 **`2.42.0+`**），将 **船板暖纸主题 `v6.3.19`**（3 层 SSoT 桥接引擎 + 零 `:has()`/`:nth-*` CSS 架构、`window.nativeStorage` 6 键高对比度镜像、原生零 CDP 侧栏插件 `Token 统计`（含 `Gemini Helium` 与模型名自动归并）与官方主题插件、`4,583` 词条单一汉化引擎并排除 Diff `.code-line` 与 25 项新用户数据选择器、零 VDOM 单波浪号 `~` 防误删保护、7 槽位皮肤含 `meadow` 草墨石砚 / `forest-night` 幽林深色、原生紧凑右键菜单、`perfShield` 性能护盾、M1+M2 自动接管与 Win32 零 WMI PEB 回退、底部 DSH 实时胶囊、高刷屏 GPU 动画减负 CSS（含 `.shimmer-text-track`）+ 冬季飘雪叠加层兼容修复 + Omni HTTP 206 流式检视台 & 裸链接高亮）与 **极限精简零卡顿版 ContextViewer `v0.8.10`**（顶栏仅保留上下文进度环 + 输出速度纯 SVG 沙漏胶囊，彻底根除后台卡顿与内存飙升）通过纯 CDP（同时兼容 `http://` 与 `https://` 本地回环源）+ 严格单实例防双开回环 HTTP 守护进程融合运行，**零修改官方 `app.asar`**，重启、重载窗口或客户端升级后自动重新生效。
 
 ---
 
@@ -37,11 +37,11 @@
 
 本仓库整合、分工并深度优化了两个开源社区项目，避免双观察器冲突与后台资源风暴：
 
-1. **[Anarcadia/chuanban-antigravity-theme-patch](https://github.com/Anarcadia/chuanban-antigravity-theme-patch)**（船板主题补丁，已验证至 `v6.2.2`）
-   - 复用与职责：全权负责 3 层 SSoT 主题桥接与 7 槽位亮/暗主题（含 `morandi`、`absolutely`、`meadow` 草墨石砚、`onyx`、`claude-warm`、`forest-night` 幽林深色）与 `Follow System` 跟随系统亮暗切换、`[EN | 中文]` 免重注切换、原生仿 Claude 紧凑右键菜单（`contextMenu: true`）、Blink 哈希桶优化与 6 样式表冷热分片、`perfShield` 性能护盾（`perfShield: true`）、R2/GitHub 多镜像代理感知自动下载字体与 Windows UTF-16 注册表写入、**单一 `2,392` 词条桌面汉化引擎**（`i18n: true`，自动排除 Diff `.code-line` 并内置 `[data-ag-plugin-ui]` 插件护盾）、原生零 CDP 侧栏插件 **Token 统计**（`plugins/chuanban-token-analytics/`，`tokenAnalytics: true`）与主题插件（`plugins/chuanban-antigravity-themes/`）、双镜像低频更新检测与一键热升级（`updateCheck: true`）、新会话自愈底部实时指标胶囊（`metrics: true`, `metricsMode: "full"`）、Antigravity `2.33–2.38+` 单图标 `M1+M2` 自动接管与 Windows ME SDDL `PT1M` 保活计划任务。
+1. **[Anarcadia/chuanban-antigravity-theme-patch](https://github.com/Anarcadia/chuanban-antigravity-theme-patch)**（船板主题补丁，已验证至 `v6.3.19`）
+   - 复用与职责：全权负责 3 层 SSoT 主题桥接与 7 槽位亮/暗主题（含 `morandi`、`absolutely`、`meadow` 草墨石砚、`onyx`、`claude-warm`、`forest-night` 幽林深色）、`2.42.0` Electron `window.nativeStorage` 6 键镜像与深浅双态表面令牌、主画布/右栏内凹纸槽质感、零 `:has()` 与零 `:nth-*/:empty` CSS 架构、零 VDOM 破坏的单波浪号 `~` 防误删保护（`cjkTildeFix`）、原生仿 Claude 紧凑右键菜单（`contextMenu: true`，`Shift+右键` 无损让位官方菜单）、`perfShield` 性能护盾、默认关闭的按需官方 CLI 配额卡（`quotaBar: false`）、原味单色插件图标切换（`tokenIconStyle: "monochrome"`）、**单一 `4,583` 词条桌面汉化引擎**（`i18n: true`，兼容 `2.42.0` 新设置侧栏分组防误翻）、原生零 CDP 侧栏插件 **Token 统计**（含 `Gemini Helium` 与去 `"4"` 标签归一化）与官方主题插件、新会话自愈底部实时指标胶囊（`metrics: true`, `metricsMode: "full"`）、Antigravity `2.33–2.42+` `M1+M2` 自动接管与 Win32 零 WMI PEB 回退。
    - 本仓库定制（[`assets/theme-user-config.json`](assets/theme-user-config.json)、[`assets/theme-user-custom.js`](assets/theme-user-custom.js)、[`assets/theme-user-custom.css`](assets/theme-user-custom.css)）：
      - **DSH Harness 风格底部胶囊**：通过事件驱动包装 `window.__ag_render_metrics`（零额外定时器、`ctx.onCleanup` 无泄漏回收），在 `metricsMode: "full"` 时将底部 `#ag-live-metrics-pill` 格式化为 `入 <used>/<limit> (<pct>%) · 出 <out> · <tps> tok/s · 首字 <ttft>`，完整保留原生悬停详情卡；若用户手动切至 `v6.0.0+` `compact` 圆环模式则自动无损透传。
-     - **高刷屏 GPU 合成减负 CSS + Antigravity `2.38.0+` 冬季飘雪叠加层兼容修复（`theme-user-custom.css`）**：关闭侧边栏 12 组 `[data-agent-state-dot]` / `agentStateDot` 144Hz 空转脉动、`.shimmer-text-mask/.shimmer-text-content` 流光蒙版重绘、流式逐词 `span[style*="fade-in"]` WAAPI 残留动画、装饰性 `.animate-pulse/.animate-ping/.animate-bounce` 与大面积 `[class*="backdrop-blur"]` 毛玻璃，同时保留全部悬停/点击交互反馈；精确覆盖 `2.38.0+` `[data-testid="holiday-snow-overlay"]` / `holiday-frost-overlay`，根治船板顶部托盘规则误将其染成不透明背景遮挡输入框并削平圆角的问题。
+     - **高刷屏 GPU 合成减负 CSS + Antigravity `2.38.0+` 冬季飘雪叠加层兼容修复（`theme-user-custom.css`）**：关闭侧边栏 12 组 `[data-agent-state-dot]` / `agentStateDot` 144Hz 空转脉动、`.shimmer-text-mask/.shimmer-text-content/.shimmer-text-track` 流光蒙版重绘、流式逐词 `span[style*="fade-in"]` WAAPI 残留动画、装饰性 `.animate-pulse/.animate-ping/.animate-bounce` 与大面积 `[class*="backdrop-blur"]` 毛玻璃，同时保留全部悬停/点击交互反馈；精确覆盖 `[data-testid="holiday-snow-overlay"]` / `holiday-frost-overlay`，防止输入框被误染遮挡或削平圆角。
      - **弹窗最高层叠与原生视图穿透避让**：上下文弹窗 `#panel` 展开时自动将 `#ag-context-meter` 及层叠祖先提权至 `z-index: 2147483500` 并通知 `wcvBrowser.setPortalOverlayOpen(true)`（关闭后无损还原）；监听宿主父节点 `childList` 与捕获阶段点击事件，保底重连间隔放宽至 `15s`。
      - **工作台效率增强 + 裸链接高亮 + Omni 超大文件流式检视台（零 `innerHTML` · 零轮询 · 与船板 `v6.0.7` 右键菜单无缝融合）**：
        - `Alt+↑` / `Alt+↓` 轮次跳转（仅非编辑焦点生效）、已完成 `>= 48` 行长代码块手动折叠/展开（流式吐字期间自动避让、收起补偿滚动）；
@@ -57,7 +57,8 @@
      - **渲染层深度防卡顿优化**：关闭面板时 `render()` / `syncSpeedBadgeText()` / `updateWaitOnly()` 走 O(1) 快路径（展开面板时通过 `panelRenderDirty` 立即刷新）；`resolveLatestSessionCallRecord()` 改用 16 条尾窗扫描 + 记忆化缓存；`requestPoll()` 改用 O(1) 流式状态检测与视觉签名去重（流式 `1.5s` / 闭面板空闲 `5s` / 开面板空闲 `3s` / 后台标签 `20s`）；后台标签 `tick()` 2s 节流；`hostDomObserver` 去掉 `characterData`/`attributes` 并做 `250ms` 节流 + titlebar 快路径；硬停用 `/quota`、`/accounts-overview`、`/record-calls` 与后台 15s `/token-history` 轮询（包括门控 `heatmap.js` 冷启动拉取，消除冷启动 10s CPU 与 +170 MB 内存尖峰），`/scan` 改为严格按需触发（展开底层技术审计抽屉或手动刷新时才扫描）；`ensureHostDocked()` 保持弹窗展开时的提权 `z-index`；`openGithubRepo` 通过回环桥 `/open-external` 打开。
 
 3. **超轻纯 CDP + 动态回环桥接守护**（[`assets/antigravity-patch-guardian.mjs`](assets/antigravity-patch-guardian.mjs)）
-   - 零改盘官方 `app.asar`（`process.noAsar = true`），若发现历史 ASAR 补丁标记仍自动尝试从 `app-*-base.asar` 恢复。
+   - 零改盘官方 `app.asar`（`process.noAsar = true`），若发现历史 ASAR 补丁标记仍自动尝试从 `app-*-base.asar` 恢复；同时兼容 Antigravity `2.41.3+/2.42.0` 的 `http://127.0.0.1` 与旧版 `https://127.0.0.1` 回环源。
+   - **三层防双开互斥护栏**：启动期 `patch-guardian.startup.lock`（`O_EXCL` 原子锁 + 15s 死锁回收）+ 运行期心跳 `hasLostPidOwnership()` 非主即退自检 + Windows 计划任务 `IgnoreNew` 策略（`verify.mjs` 强制断言 `patchGuardianPids.length === 1`），彻底根治双进程互踢重注。
    - `5s` 轮询周期 / `30s` 轻量心跳（页面重载由 CDP WebSocket 实时事件驱动）；`.live-session.json` 增加 dirty-check 避免重复写盘；在精简模式下短路 `/record-calls`（彻底消除每 20s 重写 35 MB `pricing_ledger_v1.json` 造成的 51.6% CPU + 860 MB 内存风暴）；`GET /health` 暴露 `rssMB` 与 `routeHits` 便于 `verify.mjs` 实时审计。
 
 ---
@@ -68,14 +69,14 @@
 
 **中文指令：**
 
-> 请把 `https://github.com/jyxu0621/antigravity-chuanban-context-suite` 克隆（或拉取最新 `main`）到全局 Skills 目录（`~/.gemini/config/skills/antigravity-chuanban-context-suite`），阅读里面的 `SKILL.md` 和 `README.md`，运行 `node scripts/setup.mjs` 和 `node scripts/verify.mjs` 完成船板 `v6.2.2`（适配 Antigravity `2.38.0+` + 冬季飘雪叠加层兼容修复 + DSH 底部胶囊 + GPU 减负 CSS + Omni 流式检视台）与极限精简零卡顿版 ContextViewer `v0.8.10` 的部署和验证（保持纯 CDP 模式，不要修改 `app.asar`）。
+> 请把 `https://github.com/jyxu0621/antigravity-chuanban-context-suite` 克隆（或拉取最新 `main`）到全局 Skills 目录（`~/.gemini/config/skills/antigravity-chuanban-context-suite`），阅读里面的 `SKILL.md` 和 `README.md`，运行 `node scripts/setup.mjs` 和 `node scripts/verify.mjs` 完成船板 `v6.3.19`（适配 Antigravity `2.42.0+` + `http://127.0.0.1` 回环源 + 严格单实例防双开守护 + DSH 底部胶囊 + GPU 减负 CSS + Omni 流式检视台）与极限精简零卡顿版 ContextViewer `v0.8.10` 的部署和验证（保持纯 CDP 模式，不要修改 `app.asar`）。
 
 **English prompt:**
 
-> Clone (or pull latest `main` of) `https://github.com/jyxu0621/antigravity-chuanban-context-suite` into `~/.gemini/config/skills/antigravity-chuanban-context-suite`, read `SKILL.md` and `README.en.md`, and run `node scripts/setup.mjs` followed by `node scripts/verify.mjs` to install and verify the Chuanban v6.2.2 + ultra-slim ContextViewer v0.8.10 suite (Antigravity 2.38.0+ compatible) in pure CDP mode without modifying `app.asar`.
+> Clone (or pull latest `main` of) `https://github.com/jyxu0621/antigravity-chuanban-context-suite` into `~/.gemini/config/skills/antigravity-chuanban-context-suite`, read `SKILL.md` and `README.en.md`, and run `node scripts/setup.mjs` followed by `node scripts/verify.mjs` to install and verify the Chuanban v6.3.19 + ultra-slim ContextViewer v0.8.10 suite (Antigravity 2.42.0+ compatible) in pure CDP mode without modifying `app.asar`.
 
 > [!IMPORTANT] **Agent 执行注意（详情见 [`SKILL.md`](SKILL.md)）**
-> - 不要修改官方 `app.asar`。Windows 下 `setup.mjs` 保留船板原生 ME SDDL 计划任务 `AntigravityThemeDaemon`，并以同等 `schtasks /Create /XML`（`ME` SDDL、`Parallel`、`StopOnIdleEnd=false`、`LogonTrigger` + `PT1M` `--ensure` 自愈巡检）注册 `AntigravityPatchGuardian`，使双守护脱离 Agent 终端的 Win32 Job Object 并在异常退出后 1 分钟内自动拉起；macOS 和 Linux 分别注册 `LaunchAgent`（`KeepAlive`）与 `systemd --user`（`Restart=always`）。
+> - 不要修改官方 `app.asar`。Windows 下 `setup.mjs` 保留船板原生 ME SDDL 计划任务 `AntigravityThemeDaemon`，并以同等 `schtasks /Create /XML`（`ME` SDDL、`IgnoreNew`、`StopOnIdleEnd=false`、`LogonTrigger` + `PT1M` `--ensure` 自愈巡检）注册 `AntigravityPatchGuardian`，使双守护脱离 Agent 终端的 Win32 Job Object、彻底杜绝双进程互踢并在异常退出后 1 分钟内自动拉起；macOS 和 Linux 分别注册 `LaunchAgent`（`KeepAlive`）与 `systemd --user`（`Restart=always`）。
 > - 切勿在 Antigravity 会话内强杀宿主机进程。如果安装前客户端未启用远程调试端口，请在 `setup.mjs` 跑完后提示用户彻底退出并用更新后的快捷方式重开一次 Antigravity，再运行 `node scripts/verify.mjs`。
 > - 船板字体（Anthropic + Sarasa）需从 [Google Drive](https://drive.google.com/drive/folders/1NX92SgVUqtSjWg6bt6sIJXy-cn7J_boC) 另行下载，并在安装时通过 `--fonts-from <字体目录>` 传入；Windows 推荐下载独立拆分版 `Windows-Sarasa-Split-SC-TTF` 并执行 `node install.mjs install-fonts --from <目录> --retire-super-ttc` 停用 `Sarasa-SuperTTC.ttc`。
 

@@ -18,9 +18,10 @@ span[style*="agentStateDot"] {
   will-change: auto !important;
 }
 
-/* 2. 停止「正在思考 / 运行中」流光遮罩（shimmer-text）144Hz GPU 蒙版重绘，保持清晰文本可读性 */
+/* 2. 停止「正在思考 / 运行中」流光遮罩（shimmer-text / 2.38+ shimmer-text-track）144Hz GPU 蒙版重绘，保持清晰文本可读性 */
 .shimmer-text-mask,
-.shimmer-text-content {
+.shimmer-text-content,
+.shimmer-text-track {
   animation: none !important;
   transform: none !important;
   mask-image: none !important;
