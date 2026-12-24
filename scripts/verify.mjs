@@ -228,6 +228,14 @@ async function inspectLiveCdp() {
         origin: location.origin,
         chuanbanVersion: window.__ag_patch_version || null,
         chuanbanI18nObserver: Boolean(window.__ag_i18n_observer),
+        chuanbanI18nMode: window.__ag_i18n_observer
+          ? 'dom-observer'
+          : typeof window.__ag_apply_i18n_dom_state === 'function'
+            ? 'native-i18n-suspended'
+            : 'inactive',
+        chuanbanI18nReady: Boolean(
+          window.__ag_i18n_observer || typeof window.__ag_apply_i18n_dom_state === 'function'
+        ),
         chuanbanTokenAnalyticsReady:
           typeof window.__ag_open_token_analytics_sidecar === 'function' ||
           typeof window.__ag_on_token_analytics === 'function',
@@ -312,7 +320,7 @@ async function main() {
     !cdp.found ||
     Boolean(
       cdp.state?.chuanbanVersion &&
-        cdp.state?.chuanbanI18nObserver === true &&
+        cdp.state?.chuanbanI18nReady === true &&
         cdp.state?.chuanbanTokenAnalyticsReady === true &&
         cdp.state?.snowOverlayTransparent !== false &&
         cdp.state?.chuanbanGpuCssApplied === true &&

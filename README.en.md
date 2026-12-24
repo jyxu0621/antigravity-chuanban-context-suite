@@ -2,15 +2,15 @@
 
 [简体中文](README.md) · **English**
 
-A Claude warm-paper UI and performance optimization suite for Google Antigravity 2.x (verified on `2.43.0`), running on a **single-daemon Chrome DevTools Protocol (CDP)** architecture without modifying official `app.asar`.
+A Claude warm-paper UI and performance optimization suite for Google Antigravity 2.x (verified on `2.43.1`), running on a **single-daemon Chrome DevTools Protocol (CDP)** architecture without modifying official `app.asar`.
 
-It builds directly on [Chuanban Theme Patch `v6.3.20`](https://github.com/Anarcadia/chuanban-antigravity-theme-patch) (theme bridge, 4,583-key localization, built-in xterm typography sync, and native zero-CDP `Token Analytics` sidebar plugin) and adds four lightweight user-layer enhancements: **high-refresh-rate GPU animation-offload CSS**, a **fixed DSH bottom metrics capsule for Chuanban `v6.3.2–v6.3.20+`**, **zero-DOM workbench helpers**, and an **Antigravity `2.38.0+` holiday snow overlay fix**. Only one native daemon (`AntigravityThemeDaemon`) runs in the background.
+It builds directly on [Chuanban Theme Patch `v6.3.21`](https://github.com/Anarcadia/chuanban-antigravity-theme-patch) (two-tier decoupled theme engine, native `chrome.i18n` bridge with `4,613`-key fallback localization, built-in xterm typography sync, and native zero-CDP `Token Analytics` sidebar plugin) and adds four lightweight user-layer enhancements: **high-refresh-rate GPU animation-offload CSS**, a **fixed DSH bottom metrics capsule for Chuanban `v6.3.2–v6.3.21+`**, **zero-DOM workbench helpers**, and an **Antigravity `2.38.0+` holiday snow overlay fix**. Only one native daemon (`AntigravityThemeDaemon`) runs in the background.
 
 ---
 
 ## Preview
 
-Live screenshots on Antigravity `2.42.0+` / `2.43.0` + Chuanban `v6.3.20`: clean titlebar with no extra injected widgets, cumulative usage in the native **Token Analytics** sidebar plugin, and the full DSH metrics capsule + hover breakdown card in the composer.
+Live screenshots on Antigravity `2.42.0+` / `2.43.1` + Chuanban `v6.3.21`: clean titlebar with no extra injected widgets, cumulative usage in the native **Token Analytics** sidebar plugin, and the full DSH metrics capsule + hover breakdown card in the composer.
 
 **1. Full Workbench View (Morandi warm-paper theme + localization + native Token Analytics sidebar; project/conversation list, workspace name, and personal chat lines redacted):**
 
@@ -30,7 +30,7 @@ Built strictly in Chuanban's persistent user layer (`user/config.json`, `user/cu
    - Disables 12× `[data-agent-state-dot]` / `agentStateDot` idle pulses, `.shimmer-text-mask/.shimmer-text-content/.shimmer-text-track` mask repaints, per-word streaming `span[style*="fade-in"]` animations, decorative `.animate-pulse/.animate-ping/.animate-bounce`, and full-surface `[class*="backdrop-blur"]` while preserving hover and click feedback.
    - Keeps Antigravity `2.38.0+` `[data-testid="holiday-snow-overlay"]` / `holiday-frost-overlay` transparent with aligned `.surface-composer-card` corners so the composer is never obscured.
 
-2. **Fixed DSH Bottom Metrics Capsule for `v6.3.2–v6.3.20+` ([`assets/theme-user-custom.js`](assets/theme-user-custom.js))**
+2. **Fixed DSH Bottom Metrics Capsule for `v6.3.2–v6.3.21+` ([`assets/theme-user-custom.js`](assets/theme-user-custom.js))**
    - Event-driven wrapper around `window.__ag_render_metrics` (zero extra polling timers, cleaned up via `ctx.onCleanup`), parsing both `inlineHtml` and `tooltipHtml` to render `入 <used>/<limit> (<pct>%) · 出 <out> · <tps> tok/s · 首字 <ttft>` alongside Chuanban's native `<svg class="ag-ctx-ring">` and hover breakdown card, while passing `compact` mode through unmodified.
 
 3. **Zero-DOM Workbench Helpers ([`assets/theme-user-custom.js`](assets/theme-user-custom.js))**
@@ -39,7 +39,7 @@ Built strictly in Chuanban's persistent user layer (`user/config.json`, `user/cu
    - Appends contextual items (`@reference` insert, bare URL open/copy, compact `/compact` `/plan` `/grill-me` `/learn` `/goal` chips, turn jump) inside Chuanban's native `#ag-custom-context-menu` without intercepting right-click events.
 
 4. **Idempotent Setup, Windows Font Fix, and Maintenance Utilities ([`scripts/setup.mjs`](scripts/setup.mjs))**
-   - Adapts [`assets/theme-user-config.json`](assets/theme-user-config.json) with the 4,583-key localization engine, `http://` + `https://` loopback origins, `perfShield`, `cjkTildeFix`, native compact context menu, and monochrome sidebar icons while preserving user-selected `preset`, `darkPreset`, and `metricsMode` across upgrades.
+   - Adapts [`assets/theme-user-config.json`](assets/theme-user-config.json) with localization (`2.43.0+` native `chrome.i18n` bridge + `4,613`-key fallback), `http://` + `https://` loopback origins, `perfShield`, `cjkTildeFix`, native compact context menu, and monochrome sidebar icons while preserving user-selected `preset`, `darkPreset`, and `metricsMode` across upgrades.
    - Automatically detects and replaces Windows' heavy `791 MB` `Sarasa-SuperTTC.ttc` with split `SarasaUiSC-*.ttf` fonts; bundles optional reversible utilities for Go `language_server` memory capping ([`scripts/go-mem-limit.mjs`](scripts/go-mem-limit.mjs)) and move-only storage auditing ([`scripts/storage-maintenance.mjs`](scripts/storage-maintenance.mjs)).
 
 ---
@@ -55,7 +55,7 @@ Before/after profiling results for [`assets/theme-user-custom.css`](assets/theme
 | `AG-GPU` process CPU usage | `32.6%` | **`2.3%`** | `-92.9%` |
 | Frame pacing | Periodic scroll/switch hitches | **`125 FPS`** (`max=10.1 ms`, `jank33=0`) | Zero 33ms jank frames |
 
-*Scope note: GPU animation, `RecalcStyle`, and FPS traces were collected on `Antigravity 2.34.0`. On `Antigravity 2.43.0` + Chuanban `v6.3.20`, functional, single-daemon, CDP injection, and zero-error live regression checks passed without re-running the 14-case GPU trace suite.*
+*Scope note: GPU animation, `RecalcStyle`, and FPS traces were collected on `Antigravity 2.34.0`. On `Antigravity 2.43.1` + Chuanban `v6.3.21`, functional, single-daemon, CDP injection, and zero-error live regression checks passed without re-running the 14-case GPU trace suite.*
 
 ---
 
@@ -65,7 +65,7 @@ Prerequisites: **Node.js `>= 22.0.0`** and **Git**.
 
 ### One-Sentence Prompt for AI Agents
 
-> Clone (or pull latest `main` of) `https://github.com/jyxu0621/antigravity-chuanban-plus` into `~/.gemini/config/skills/antigravity-chuanban-context-suite`, read `SKILL.md` and `README.en.md`, and run `node scripts/setup.mjs` followed by `node scripts/verify.mjs` to deploy and verify the Chuanban `v6.3.20` enhancement suite (stay in pure CDP mode, do not modify `app.asar`, and do not force-kill Antigravity).
+> Clone (or pull latest `main` of) `https://github.com/jyxu0621/antigravity-chuanban-plus` into `~/.gemini/config/skills/antigravity-chuanban-context-suite`, read `SKILL.md` and `README.en.md`, and run `node scripts/setup.mjs` followed by `node scripts/verify.mjs` to deploy and verify the Chuanban `v6.3.21` enhancement suite (stay in pure CDP mode, do not modify `app.asar`, and do not force-kill Antigravity).
 
 ### Manual Install or Upgrade
 
@@ -147,7 +147,7 @@ antigravity-chuanban-plus/
 ├── assets/
 │   ├── preview-workbench-full.png  # Workbench preview (redacted)
 │   ├── preview-bottom-pill.png     # Fixed DSH bottom metrics capsule & hover card preview
-│   ├── theme-user-config.json      # Adapted Chuanban v6.3.20 user/config.json
+│   ├── theme-user-config.json      # Adapted Chuanban v6.3.21 user/config.json
 │   ├── theme-user-custom.css       # High-refresh GPU offload & snow-overlay fix CSS
 │   └── theme-user-custom.js        # DSH bottom capsule & zero-DOM workbench helpers
 └── scripts/

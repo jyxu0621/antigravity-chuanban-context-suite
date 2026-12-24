@@ -2,15 +2,15 @@
 
 **简体中文** · [English](README.en.md)
 
-面向 Google Antigravity 2.x（已实测 `2.43.0`）的 Claude 暖纸风格美化与性能优化套件，基于 **纯 CDP（Chrome DevTools Protocol）** 单守护架构运行，**不修改官方 `app.asar`**。
+面向 Google Antigravity 2.x（已实测 `2.43.1`）的 Claude 暖纸风格美化与性能优化套件，基于 **纯 CDP（Chrome DevTools Protocol）** 单守护架构运行，**不修改官方 `app.asar`**。
 
-套件直接复用 [船板主题补丁 `v6.3.20`](https://github.com/Anarcadia/chuanban-antigravity-theme-patch) 的主题桥接、4,583 词条中文汉化、内置 xterm 终端字体同步与原生零 CDP `Token 统计` 侧栏插件，并在此之上叠加四项轻量化增强：**高刷屏 GPU 动画减负 CSS**、**适配 `v6.3.2–v6.3.20+` 的底部 DSH 实时指标胶囊**、**零 DOM 篡改工作台效率增强**，以及 **Antigravity `2.38.0+` 飘雪叠加层兼容修复**。全系统仅保留 1 个船板原生守护进程（`AntigravityThemeDaemon`），无额外后台服务。
+套件直接复用 [船板主题补丁 `v6.3.21`](https://github.com/Anarcadia/chuanban-antigravity-theme-patch) 的双层主题引擎、官方原生 `chrome.i18n` 桥接与 `4,613` 词条兜底汉化、内置 xterm 终端字体同步及原生零 CDP `Token 统计` 侧栏插件，并在此之上叠加四项轻量化增强：**高刷屏 GPU 动画减负 CSS**、**适配 `v6.3.2–v6.3.21+` 的底部 DSH 实时指标胶囊**、**零 DOM 篡改工作台效率增强**，以及 **Antigravity `2.38.0+` 飘雪叠加层兼容修复**。全系统仅保留 1 个船板原生守护进程（`AntigravityThemeDaemon`），无额外后台服务。
 
 ---
 
 ## 预览 (Preview)
 
-实机运行效果（Antigravity `2.42.0+` / `2.43.0` + 船板 `v6.3.20` 单守护）：顶栏简洁无额外注入控件，累计统计位于左侧栏原生 **Token 统计** 插件，底部输入框常驻完整 DSH 指标胶囊与悬停详情卡。
+实机运行效果（Antigravity `2.42.0+` / `2.43.1` + 船板 `v6.3.21` 单守护）：顶栏简洁无额外注入控件，累计统计位于左侧栏原生 **Token 统计** 插件，底部输入框常驻完整 DSH 指标胶囊与悬停详情卡。
 
 **1. 整窗 Claude 暖纸工作台（Morandi 主题 + 中文汉化 + 原生 Token 统计侧栏；左侧项目与会话列表、工作区名称及个人对话内容已打码）：**
 
@@ -30,7 +30,7 @@
    - 禁用 12 组侧边栏 `[data-agent-state-dot]` / `agentStateDot` 空转脉动、`.shimmer-text-mask/.shimmer-text-content/.shimmer-text-track` 流光蒙版重绘、流式逐词 `span[style*="fade-in"]` 残留动画、装饰性 `.animate-pulse/.animate-ping/.animate-bounce` 与大面积 `[class*="backdrop-blur"]`，保留按钮悬停与点击交互反馈。
    - 针对 Antigravity `2.38.0+` 的 `[data-testid="holiday-snow-overlay"]` / `holiday-frost-overlay`，强制保持透明并对齐 `.surface-composer-card` 圆角，防止输入框被遮挡。
 
-2. **适配 `v6.3.2–v6.3.20+` 的底部 DSH 实时指标胶囊（[`assets/theme-user-custom.js`](assets/theme-user-custom.js)）**
+2. **适配 `v6.3.2–v6.3.21+` 的底部 DSH 实时指标胶囊（[`assets/theme-user-custom.js`](assets/theme-user-custom.js)）**
    - 事件驱动包装 `window.__ag_render_metrics`（零额外轮询定时器，通过 `ctx.onCleanup` 回收），同时解析船板新版 `inlineHtml` 与 `tooltipHtml`，在 `metricsMode: "full"` 下输出 `入 <used>/<limit> (<pct>%) · 出 <out> · <tps> tok/s · 首字 <ttft>`，完整保留原生 `<svg class="ag-ctx-ring">` 进度圆环与悬停详情卡；切换至 `compact` 模式时原样透传。
 
 3. **零 DOM 篡改工作台效率增强（[`assets/theme-user-custom.js`](assets/theme-user-custom.js)）**
@@ -39,7 +39,7 @@
    - 追加至船板原生 `#ag-custom-context-menu` 底部（不拦截右键事件），按命中上下文提供 `@引用` 填入、裸链接打开/复制、紧凑斜杠指令芯片（`/compact` `/plan` `/grill-me` `/learn` `/goal`）与轮次导航。
 
 4. **幂等配置、Windows 字体减负与单守护自愈（[`scripts/setup.mjs`](scripts/setup.mjs)）**
-   - 通过 [`assets/theme-user-config.json`](assets/theme-user-config.json) 启用单一汉化引擎（4,583 词条）、`http://` + `https://` 本地回环源、`perfShield`、`cjkTildeFix`、原生右键菜单与单色侧栏图标，升级时自动保留用户已选的 `preset` / `darkPreset` / `metricsMode` 等偏好。
+   - 通过 [`assets/theme-user-config.json`](assets/theme-user-config.json) 启用单一汉化引擎（兼容 `2.43.0+` 官方原生 `chrome.i18n` 智能挂起与 `4,613` 词条兜底）、`http://` + `https://` 本地回环源、`perfShield`、`cjkTildeFix`、原生右键菜单与单色侧栏图标，升级时自动保留用户已选的 `preset` / `darkPreset` / `metricsMode` 等偏好。
    - Windows 下自动检测高开销的 `791 MB` `Sarasa-SuperTTC.ttc` 并替换为拆分版 `SarasaUiSC-*.ttf`；随附只读/可逆的 `GOMEMLIMIT` 软上限配置工具（[`scripts/go-mem-limit.mjs`](scripts/go-mem-limit.mjs)）与存储体检归档脚本（[`scripts/storage-maintenance.mjs`](scripts/storage-maintenance.mjs)）。
 
 ---
@@ -55,7 +55,7 @@
 | `AG-GPU` 进程 CPU 占用 | `32.6%` | **`2.3%`** | `-92.9%` |
 | 渲染帧率稳定性 | 滚动/切换偶发掉帧 | **`125 FPS`**（`max=10.1 ms`，`jank33=0`） | 零 33ms 卡顿帧 |
 
-*口径说明：表中 GPU 动画、`RecalcStyle` 与帧率 Trace 采自 `Antigravity 2.34.0` 实测；`Antigravity 2.43.0` + 船板 `v6.3.20` 已完成功能、单守护状态、CDP 注入与零报错实机回归验证，未重复执行 14 项 GPU Trace 压测。*
+*口径说明：表中 GPU 动画、`RecalcStyle` 与帧率 Trace 采自 `Antigravity 2.34.0` 实测；`Antigravity 2.43.1` + 船板 `v6.3.21` 已完成功能、单守护状态、CDP 注入与零报错实机回归验证，未重复执行 14 项 GPU Trace 压测。*
 
 ---
 
@@ -65,7 +65,7 @@
 
 ### 一句话交给 AI Agent 部署
 
-> 请把 `https://github.com/jyxu0621/antigravity-chuanban-plus` 克隆（或拉取最新 `main`）到 `~/.gemini/config/skills/antigravity-chuanban-context-suite`，阅读 `SKILL.md` 和 `README.md`，运行 `node scripts/setup.mjs` 与 `node scripts/verify.mjs` 完成船板 `v6.3.20` 增强套件的部署与校验（保持纯 CDP 模式，不修改 `app.asar`，不强杀 Antigravity 主进程）。
+> 请把 `https://github.com/jyxu0621/antigravity-chuanban-plus` 克隆（或拉取最新 `main`）到 `~/.gemini/config/skills/antigravity-chuanban-context-suite`，阅读 `SKILL.md` 和 `README.md`，运行 `node scripts/setup.mjs` 与 `node scripts/verify.mjs` 完成船板 `v6.3.21` 增强套件的部署与校验（保持纯 CDP 模式，不修改 `app.asar`，不强杀 Antigravity 主进程）。
 
 ### 手动安装 / 升级
 
@@ -147,7 +147,7 @@ antigravity-chuanban-plus/
 ├── assets/
 │   ├── preview-workbench-full.png  # 整窗工作台预览（已打码）
 │   ├── preview-bottom-pill.png     # 底部 DSH 实时指标胶囊与悬停详情卡预览
-│   ├── theme-user-config.json      # 船板 v6.3.20 适配配置
+│   ├── theme-user-config.json      # 船板 v6.3.21 适配配置
 │   ├── theme-user-custom.css       # 高刷屏 GPU 减负与飘雪叠加层兼容 CSS
 │   └── theme-user-custom.js        # 底部 DSH 胶囊与工作台效率增强脚本
 └── scripts/
