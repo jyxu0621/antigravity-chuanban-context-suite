@@ -228,11 +228,14 @@ async function inspectLiveCdp() {
         origin: location.origin,
         chuanbanVersion: window.__ag_patch_version || null,
         chuanbanI18nObserver: Boolean(window.__ag_i18n_observer),
-        chuanbanI18nMode: window.__ag_i18n_observer
-          ? 'dom-observer'
-          : typeof window.__ag_apply_i18n_dom_state === 'function'
+        chuanbanI18nMode:
+          window.__ag_i18n_dom_scanning_active === false
             ? 'native-i18n-suspended'
-            : 'inactive',
+            : window.__ag_i18n_observer
+              ? 'dom-observer'
+              : typeof window.__ag_apply_i18n_dom_state === 'function'
+                ? 'native-i18n-suspended'
+                : 'inactive',
         chuanbanI18nReady: Boolean(
           window.__ag_i18n_observer || typeof window.__ag_apply_i18n_dom_state === 'function'
         ),
